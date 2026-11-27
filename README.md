@@ -83,3 +83,63 @@ The trading signal uses an experimental weighted agreement calculation. Model te
 ## Disclaimer
 
 This project is intended for educational and research purposes. Forecasts and trading signals are experimental and should not be interpreted as investment advice or probabilities of profitable trades.
+
+---
+
+## COMPE 510 - Final Application Guide
+
+### Running MarketPulse AI on Windows
+
+Use the project directory as the working directory.
+
+Install dependencies in a Python 3.13 virtual environment:
+
+    python -m venv .venv
+    .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+Terminal 1 - Backend:
+
+    .venv\Scripts\python.exe -m uvicorn main:app --reload
+
+Terminal 2 - Dashboard:
+
+    .venv\Scripts\python.exe -m streamlit run dashboard.py
+
+Dashboard: http://localhost:8501
+
+API documentation: http://127.0.0.1:8000/docs
+
+An internet connection is required for market data.
+
+### Implemented capabilities
+
+- Next-trading-day price forecasting
+- Next-hour forecasting, subject to market availability
+- Linear Regression, Random Forest, LSTM and persistence
+- Optimized return-based Random Forest
+- SVM, Decision Tree and custom XGBoost classification
+- Fixed and expanding Logistic Regression volatility analysis
+- Historical performance and research comparisons
+- Interactive model explanations and implementation source
+
+### Known limitations
+
+- End-of-day forecasting is not implemented.
+- Historical LSTM predictions are not included in the shared
+  comparison chart because evaluation dates have not been aligned.
+- Directional classification performed close to chance.
+- Volatility forecasting demonstrated modest historical improvement.
+- Historical results do not guarantee future performance.
+- Trading signals represent model agreement, not profit probability.
+- Live market data can be delayed or unavailable.
+
+This application is an educational machine learning research
+platform, not a validated financial trading system.
+
+### Verification
+
+The application passed 29 initial health checks and eight
+AAPL endpoint functionality tests before final UI corrections.
+Saved research summaries were reviewed.
+These checks do not constitute exhaustive testing or independent
+validation of every forecast.

@@ -118,6 +118,18 @@ def predict_stock(ticker):
     "test_mae": lstm_results["test_mae"],
     "directional_accuracy": lstm_results["directional_accuracy"]
 }
+    # Optimized Random Forest - COMPE 510 Experiments 2-5
+    from optimized_rf import predict_optimized_rf
+
+    optimized_result, optimized_predictions = predict_optimized_rf(
+        close,
+        X_train.index,
+        X_test.index
+    )
+
+    results["Random Forest - Optimized"] = optimized_result
+    chart_data["Random Forest - Optimized"] = optimized_predictions
+
     signal_result = calculate_signal(
     results,
     float(close.iloc[-1])
