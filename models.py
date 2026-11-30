@@ -22,7 +22,31 @@ def predict_stock(ticker):
     if data.empty:
         return {"error": "No stock data found"}
 
-    close = data["Close"].squeeze()
+    close = data["Close"].squeeze().sort_index()
+
+    # Remove unavailable trailing closing prices.
+    close = close.replace([np.inf, -np.inf], np.nan)
+
+    last_valid = close.last_valid_index()
+
+    if last_valid is None:
+        raise ValueError("No valid closing prices available.")
+
+    if last_valid != close.index[-1]:
+        print(
+            f"WARNING: {ticker} has missing recent prices. "
+            f"Using data through {last_valid.date()}."
+        )
+
+    close = close.loc[:last_valid]
+
+    if close.isna().any():
+        raise ValueError("Historical closing prices contain gaps.")
+
+    if len(close) < 100:
+        raise ValueError("Insufficient valid historical prices.")
+
+    print(f"{ticker} forecast origin: {close.index[-1].date()}")
 
     # Build features using the previous 5 closing prices
     features = pd.DataFrame({

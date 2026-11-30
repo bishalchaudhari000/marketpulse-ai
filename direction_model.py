@@ -170,7 +170,53 @@ def predict_direction(ticker, model_key):
         if prediction not in (0, 1):
             raise ValueError("Invalid classification output.")
 
+
+        extra = {}
+
+        if model_key == "decision_tree":
+            node = result["tree"]
+            row = latest.iloc[0]
+            path = []
+
+            while node["type"] != "leaf":
+                feature = int(node["feature"])
+                value = float(row.iloc[feature])
+                threshold = float(node["threshold"])
+                left = value <= threshold
+
+                path.append({
+                    "feature": str(FEATURE_COLUMNS[feature]),
+                    "value": value,
+                    "threshold": threshold,
+                    "branch": "<=" if left else ">",
+                    "gain": float(node["gain"])
+                })
+
+                node = node["left"] if left else node["right"]
+
+            p0 = float(node["probabilities"].get(0, 0))
+            p1 = float(node["probabilities"].get(1, 0))
+
+            entropy = -sum(
+                p * np.log2(p)
+                for p in [p0, p1] if p > 0
+            )
+
+            extra["tree_explanation"] = {
+                "down_probability": p0,
+                "up_probability": p1,
+                "confidence": max(p0, p1),
+                "gini": 1 - p0**2 - p1**2,
+                "entropy": float(entropy),
+                "classification_error": 1 - max(p0, p1),
+                "samples": int(node["samples"]),
+                "depth": int(node["depth"]),
+                "majority_class": int(node["prediction"]),
+                "path": path
+            }
+
         return {
+            **extra,
             "ticker": ticker,
             "model": model_key,
             "as_of": str(latest.index[-1].date()),

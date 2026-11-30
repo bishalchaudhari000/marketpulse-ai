@@ -127,91 +127,275 @@ def render_direction_buttons():
 
 def render_performance(result):
 
-    st.subheader("Model Performance")
+    from contextlib import nullcontext
 
-    labels = [
-        "Training Accuracy",
-        "Test Accuracy",
-        "Majority Baseline"
-    ]
+    is_tree = result["model"] == "decision_tree"
 
-    frame = pd.DataFrame({
-        "Metric": labels,
-        "Accuracy": [
+
+    performance_section = st.expander("Model Performance", expanded=False)
+
+    with performance_section:
+        labels = [
+            "Training Accuracy",
+            "Test Accuracy",
+            "Majority Baseline"
+        ]
+
+        tree_model = result["model"] == "decision_tree"
+
+        scores = [
             result["train_accuracy"],
             result["test_accuracy"],
             result["majority_baseline_accuracy"]
         ]
-    })
 
-    base = alt.Chart(frame).encode(
-        y=alt.Y(
-            "Metric:N",
-            sort=labels,
-            title=None,
-            axis=alt.Axis(labelLimit=300)
-        ),
-        x=alt.X(
-            "Accuracy:Q",
-            title="Accuracy (%)",
-            scale=alt.Scale(domain=[0, 115])
-        )
-    )
+        colors = ["#B9913D", "#EFDA9E", "#888888"]
 
-    bars = base.mark_bar(
-        size=22,
-        cornerRadiusEnd=4
-    ).encode(
-        color=alt.Color(
-            "Metric:N",
-            scale=alt.Scale(
-                domain=labels,
-                range=["#B9913D", "#EFDA9E", "#888888"]
+        if tree_model:
+            labels.extend([
+                "Balanced Accuracy",
+                "Balanced Baseline"
+            ])
+
+            scores.extend([
+                result["balanced_accuracy"],
+                result["majority_baseline_balanced_accuracy"]
+            ])
+
+            colors.extend(["#EFDA9E", "#888888"])
+
+        frame = pd.DataFrame({
+            "Metric": labels,
+            "Accuracy": scores
+        })
+
+        base = alt.Chart(frame).encode(
+            y=alt.Y(
+                "Metric:N",
+                sort=labels,
+                title=None,
+                axis=alt.Axis(labelLimit=300)
             ),
-            legend=None
+            x=alt.X(
+                "Accuracy:Q",
+                title="Accuracy (%)",
+                scale=alt.Scale(domain=[0, 100 if tree_model else 115])
+            )
         )
-    )
 
-    values = base.mark_text(
-        align="left",
-        dx=8,
-        fontSize=16,
-        color="#FFFFFF"
-    ).encode(
-        text=alt.Text("Accuracy:Q", format=".2f")
-    )
+        bars = base.mark_bar(
+            size=22,
+            cornerRadiusEnd=4
+        ).encode(
+            color=alt.Color(
+                "Metric:N",
+                scale=alt.Scale(
+                    domain=labels,
+                    range=colors
+                ),
+                legend=None
+            )
+        )
 
-    st.altair_chart(
-        (bars + values)
-        .properties(height=180)
-        .configure_view(stroke=None)
-        .configure_axis(
-            labelFontSize=16,
-            titleFontSize=17
-        ),
-        width="stretch"
-    )
+        values = base.mark_text(
+            align="left",
+            dx=8,
+            fontSize=16,
+            color="#FFFFFF"
+        ).encode(
+            text=alt.Text("Accuracy:Q", format=".2f")
+        )
+
+        st.altair_chart(
+            (bars + values)
+            .properties(height=280 if tree_model else 180)
+            .configure_view(stroke=None)
+            .configure_axis(
+                labelFontSize=16,
+                titleFontSize=17
+            ),
+            width="stretch"
+        )
+
+        if tree_model:
+
+            gap = (
+                result["train_accuracy"]
+                - result["test_accuracy"]
+            )
+
+            st.metric(
+                "Generalization gap",
+                f"{gap:.2f} pp"
+            )
+
+            st.caption(
+                "Difference between training and testing "
+                "accuracy, measured in percentage points."
+            )
 
     with st.expander("Confusion matrix", expanded=False):
 
-        matrix = pd.DataFrame(
-            result["confusion_matrix"],
-            index=["Actual DOWN / FLAT", "Actual UP"],
-            columns=["Predicted DOWN / FLAT", "Predicted UP"]
-        )
+        tn, fp = map(int, result["confusion_matrix"][0])
+        fn, tp = map(int, result["confusion_matrix"][1])
 
-        st.table(matrix)
+        total = tn + fp + fn + tp
+        correct = tn + tp
+        incorrect = fp + fn
+
+        st.markdown(f"""
+<style>
+
+.mp-matrix {{
+    border: 1.5px solid #D4AF37;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 12px 0;
+    background: #101010;
+}}
+
+.mp-matrix table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 !important;
+    table-layout: fixed;
+    border: none !important;
+}}
+
+.mp-matrix th,
+.mp-matrix td {{
+    text-align: center !important;
+    vertical-align: middle;
+    padding: 16px 6px !important;
+    border: 1px solid #80672F !important;
+    overflow-wrap: anywhere;
+}}
+
+.mp-matrix th {{
+    color: #E5C77B !important;
+    font-size: 15px !important;
+    font-weight: 600;
+    background: #141414;
+}}
+
+.mp-matrix .correct {{
+    background: #211C11;
+    color: #EFDA9E;
+}}
+
+.mp-matrix .incorrect {{
+    background: #101010;
+    color: #EEEEEE;
+}}
+
+.mp-matrix .number {{
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1.3;
+}}
+
+.mp-matrix .abbreviation {{
+    font-size: 14px;
+    margin-top: 4px;
+}}
+
+.mp-matrix-legend {{
+    text-align: center;
+    color: #C5BBA4;
+    font-size: 13px;
+    line-height: 1.8;
+    margin: 10px 0 16px;
+}}
+
+.mp-matrix-summary {{
+    display: flex;
+    justify-content: space-around;
+    border-top: 1px solid #40351F;
+    padding-top: 14px;
+    margin-top: 12px;
+    text-align: center;
+}}
+
+.mp-summary-label {{
+    color: #BBBBBB;
+    font-size: 14px;
+}}
+
+.mp-summary-value {{
+    color: #EEEEEE;
+    font-size: 27px;
+    font-weight: 700;
+}}
+
+</style>
+
+<div class="mp-matrix">
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Predicted<br>DOWN / FLAT</th>
+<th>Predicted<br>UP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>Actual<br>DOWN / FLAT</th>
+<td class="correct">
+<div class="number">{tn}</div>
+<div class="abbreviation">TN</div>
+</td>
+<td class="incorrect">
+<div class="number">{fp}</div>
+<div class="abbreviation">FP</div>
+</td>
+</tr>
+<tr>
+<th>Actual<br>UP</th>
+<td class="incorrect">
+<div class="number">{fn}</div>
+<div class="abbreviation">FN</div>
+</td>
+<td class="correct">
+<div class="number">{tp}</div>
+<div class="abbreviation">TP</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="mp-matrix-legend">
+TN: True Negative &nbsp; | &nbsp; FP: False Positive<br>
+FN: False Negative &nbsp; | &nbsp; TP: True Positive
+</div>
+
+<div class="mp-matrix-summary">
+<div>
+<div class="mp-summary-label">Total samples</div>
+<div class="mp-summary-value">{total}</div>
+</div>
+<div>
+<div class="mp-summary-label">Correct</div>
+<div class="mp-summary-value" style="color:#E5C77B;">
+{correct}
+</div>
+</div>
+<div>
+<div class="mp-summary-label">Incorrect</div>
+<div class="mp-summary-value">{incorrect}</div>
+</div>
+</div>
+""", unsafe_allow_html=True)
 
         st.caption(
             "Rows represent actual outcomes. "
-            "Columns represent predicted outcomes. "
-            "The diagonal contains correct predictions."
+            "Columns represent predicted outcomes."
         )
 
 
 def render_conclusion(result):
 
-    st.subheader("Research Conclusion")
 
     accuracy = result["test_accuracy"]
     balanced = result["balanced_accuracy"]
@@ -445,20 +629,191 @@ def render_content(model_key, api_get):
             "UP" if direction == "UP" else "DOWN / FLAT"
         )
 
-        b.metric(
-            "Test accuracy",
-            f"{result['test_accuracy']:.2f}%"
-        )
+        if model_key == "decision_tree":
 
-        c.metric(
-            "Balanced accuracy",
-            f"{result['balanced_accuracy']:.2f}%"
-        )
+            explanation = result.get("tree_explanation")
+
+            confidence = (
+                f"{explanation['confidence'] * 100:.2f}%"
+                if explanation else "Unavailable"
+            )
+
+            b.metric("Prediction confidence", confidence)
+
+            horizon = result["forecast_horizon"]
+
+            c.metric(
+                "Forecast horizon",
+                f"{horizon} trading day"
+                if horizon == 1
+                else f"{horizon} trading days"
+            )
+
+            st.caption(
+                "Prediction confidence represents the "
+                "terminal leaf's majority-class proportion, "
+                "not a calibrated forecast probability."
+            )
+
+        else:
+
+            b.metric(
+                "Test accuracy",
+                f"{result['test_accuracy']:.2f}%"
+            )
+
+            c.metric(
+                "Balanced accuracy",
+                f"{result['balanced_accuracy']:.2f}%"
+            )
 
         st.caption(
             "UP means a higher closing price. DOWN / FLAT "
             "means a lower or unchanged closing price."
         )
+
+
+    if model_key == "decision_tree" and result:
+
+        with st.expander(
+            "Prediction explanation", expanded=False
+        ):
+            e = result.get("tree_explanation")
+
+            if not e:
+                st.info("Run the analysis again to obtain leaf statistics.")
+            else:
+                majority = (
+                    "UP" if e["majority_class"] == 1
+                    else "DOWN / FLAT"
+                )
+
+                st.markdown(
+                    f"**Majority class at leaf:** {majority}"
+                )
+
+                st.markdown("**Terminal leaf class distribution**")
+
+                distribution = pd.DataFrame({
+                    "Class": ["DOWN / FLAT", "UP"],
+                    "Probability": [
+                        e["down_probability"] * 100,
+                        e["up_probability"] * 100
+                    ]
+                })
+
+                distribution["Label"] = distribution[
+                    "Probability"
+                ].map(lambda p: f"{p:.2f}%")
+
+                base = alt.Chart(distribution).encode(
+                    x=alt.X(
+                        "Probability:Q",
+                        title="Class proportion (%)",
+                        scale=alt.Scale(domain=[0, 100]),
+                        axis=alt.Axis(
+                            values=[0, 20, 40, 60, 80, 100]
+                        )
+                    ),
+                    y=alt.Y(
+                        "Class:N",
+                        title=None,
+                        scale=alt.Scale(
+                            domain=["DOWN / FLAT", "UP"],
+                            paddingInner=0.5,
+                            paddingOuter=0.25
+                        )
+                    )
+                )
+
+                bars = base.mark_bar(
+                    size=26,
+                    cornerRadiusEnd=4
+                ).encode(
+                    color=alt.Color(
+                        "Class:N",
+                        scale=alt.Scale(
+                            domain=["DOWN / FLAT", "UP"],
+                            range=["#B9913D", "#EFDA9E"]
+                        ),
+                        legend=None
+                    ),
+                    tooltip=[
+                        alt.Tooltip("Class:N"),
+                        alt.Tooltip("Label:N")
+                    ]
+                )
+
+                labels = base.transform_filter(
+                    alt.datum.Probability <= 85
+                ).mark_text(
+                    align="left",
+                    dx=8,
+                    fontSize=15,
+                    color="#EFDA9E"
+                ).encode(text=alt.Text("Label:N"))
+
+                inner_labels = base.transform_filter(
+                    alt.datum.Probability > 85
+                ).mark_text(
+                    align="right",
+                    dx=-8,
+                    fontSize=15,
+                    color="#111111"
+                ).encode(text=alt.Text("Label:N"))
+
+                chart = (
+                    bars + labels + inner_labels
+                ).properties(
+                    height=180
+                ).configure_view(
+                    stroke=None
+                ).configure_axis(
+                    labelFontSize=15,
+                    titleFontSize=16,
+                    labelLimit=200
+                )
+
+                import inspect
+
+                if "height" in inspect.signature(st.altair_chart).parameters:
+                    st.altair_chart(chart, width="stretch", height=240)
+                else:
+                    st.altair_chart(chart, width="stretch")
+
+                st.table(pd.DataFrame([
+                    ["Gini impurity", f"{e['gini']:.4f}"],
+                    ["Entropy", f"{e['entropy']:.4f} bits"],
+                    ["Classification error",
+                     f"{e['classification_error']:.4f}"],
+                    ["Training samples at leaf", str(e["samples"])],
+                    ["Terminal leaf depth", str(e["depth"])]
+                ], columns=["Measurement", "Value"]))
+
+                st.caption(
+                    "Confidence represents the majority-class "
+                    "proportion among training samples at the "
+                    "terminal leaf. It is not a calibrated "
+                    "probability of future market movement."
+                )
+
+                st.markdown("**Actual decision path**")
+
+                if not e["path"]:
+                    st.write("The root node is the terminal leaf.")
+
+                for i, step in enumerate(e["path"], 1):
+                    st.write(
+                        f"{i}. {step['feature']}: "
+                        f"{step['value']:.8g} "
+                        f"{step['branch']} "
+                        f"{step['threshold']:.8g}"
+                    )
+
+                st.caption(
+                    "These are the actual feature values and "
+                    "thresholds used to reach the prediction."
+                )
 
     st.subheader("How the model works")
     st.write(info["description"])
@@ -618,6 +973,10 @@ def render_content(model_key, api_get):
             **info["config"]
         }
 
+        if model_key == "decision_tree":
+            config["Pre-pruning"] = "Enabled"
+            config["Post-pruning"] = "Not applied"
+
         st.table(
             pd.DataFrame(
                 config.items(),
@@ -645,10 +1004,13 @@ def render_content(model_key, api_get):
                 "observations are not used to refit it."
             )
 
+
+
     if result:
 
         render_performance(result)
-        render_conclusion(result)
+        with st.expander("Research Conclusion", expanded=False):
+            render_conclusion(result)
 
     with st.expander(
         "Original historical research results",
@@ -671,6 +1033,154 @@ def render_content(model_key, api_get):
             "data is refreshed."
         )
 
+    if model_key == "decision_tree":
+
+        st.divider()
+        st.markdown("## FROZEN HISTORICAL EXPERIMENT")
+        st.caption("Archived GOOGL research. Not recalculated.")
+
+        with st.expander(
+            "Experiment 11 - GOOGL (Frozen)",
+            expanded=False
+        ):
+            st.markdown("**Experiment 11 - GOOGL**")
+
+            st.caption(
+                "Frozen research results | November 25, 2026 "
+                "forecast origin | Three chronological "
+                "validation folds with a one-row gap."
+            )
+
+            scores = pd.DataFrame([
+                ["Entropy", 52.87],
+                ["Depth 7", 52.44],
+                ["Classification error", 51.79],
+                ["Minimum leaf 5", 51.75],
+                ["Post-pruning C", 51.65],
+                ["Depth 2", 51.63],
+                ["Depth 10", 51.53],
+                ["Minimum split 10", 51.42],
+                ["Entropy + pre-pruning", 51.26],
+                ["Depth 3", 50.52],
+                ["Minimum leaf 10", 50.50],
+                ["Minimum split 20", 50.27],
+                ["Minimum leaf 20", 49.49],
+                ["Post-pruning B", 49.41],
+                ["Original Gini", 49.38],
+                ["Post-pruning A", 49.38]
+            ], columns=["Configuration", "Balanced accuracy"])
+
+            scores = scores.copy()
+
+            scores["Label"] = scores["Balanced accuracy"].map(
+                lambda value: f"{value:.2f}%"
+            )
+
+            base = alt.Chart(scores).encode(
+                x=alt.X(
+                    "Balanced accuracy:Q",
+                    title="CV balanced accuracy (%)",
+                    scale=alt.Scale(domain=[0, 100], nice=False),
+                    axis=alt.Axis(
+                        values=[0, 10, 20, 30, 40, 50,
+                                60, 70, 80, 90, 100]
+                    )
+                ),
+                y=alt.Y(
+                    "Configuration:N",
+                    sort=scores["Configuration"].tolist(),
+                    title=None,
+                    axis=alt.Axis(labelLimit=300)
+                )
+            )
+
+            bars = base.mark_bar(
+                size=23,
+                cornerRadiusEnd=4
+            ).encode(
+                color=alt.condition(
+                    alt.datum.Configuration == "Entropy",
+                    alt.value("#B9913D"),
+                    alt.value("#888888")
+                ),
+                tooltip=[
+                    alt.Tooltip("Configuration:N"),
+                    alt.Tooltip("Label:N", title="Balanced accuracy")
+                ]
+            )
+
+            reference = alt.Chart(pd.DataFrame({
+                "Balanced accuracy": [50.0]
+            })).mark_rule(
+                color="#EFDA9E",
+                strokeDash=[5, 4],
+                strokeWidth=1.5
+            ).encode(
+                x="Balanced accuracy:Q"
+            )
+
+            labels = base.mark_text(
+                align="left",
+                dx=9,
+                fontSize=15,
+                color="#EFDA9E"
+            ).encode(
+                text=alt.Text("Label:N")
+            )
+
+            chart = (
+                bars + reference + labels
+            ).properties(
+                height=520
+            ).configure_view(
+                stroke=None
+            ).configure_axis(
+                labelFontSize=15,
+                titleFontSize=16
+            )
+
+            import inspect
+
+            if "height" in inspect.signature(st.altair_chart).parameters:
+                st.altair_chart(chart, width="stretch", height=580)
+            else:
+                st.altair_chart(chart, width="stretch")
+
+            st.caption(
+                "Dashed gold line: 50% balanced accuracy benchmark."
+            )
+
+            st.markdown("**Original vs. selected configuration**")
+
+            comparison = pd.DataFrame([
+                ["Training accuracy", "67.12%", "64.04%"],
+                ["Testing accuracy", "46.94%", "48.98%"],
+                ["Balanced accuracy", "47.27%", "49.35%"],
+                ["F1-score", "49.35%", "51.61%"],
+                ["CV balanced accuracy", "49.38%", "52.87%"],
+                ["Generalization gap", "20.18 pp", "15.06 pp"]
+            ], columns=["Metric", "Gini", "Entropy"])
+
+            st.table(comparison)
+
+            st.markdown("**Experimental conclusion**")
+
+            st.write(
+                "Entropy achieved the highest average "
+                "validation balanced accuracy and reduced "
+                "the generalization gap by 5.12 percentage "
+                "points. However, testing performance remained "
+                "near the random-guessing benchmark."
+            )
+
+            st.caption(
+                "These historical results apply only to the "
+                "GOOGL experiment. Optimal parameters are "
+                "dataset-dependent. The live classifier "
+                "continues to use its original Gini configuration."
+            )
+
+
     with st.expander(
         "View original implementation source",
         expanded=False
@@ -692,6 +1202,9 @@ def render_content(model_key, api_get):
                     file.read_text(encoding="utf-8-sig"),
                     language="python"
                 )
+
+
+
 
 
 
