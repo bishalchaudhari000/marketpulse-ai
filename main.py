@@ -314,3 +314,62 @@ def predict_hour(ticker: str):
             status_code=503,
             detail="Unable to generate next-hour forecast"
         )
+
+
+
+# ==========================================
+# VOLATILITY AND RISK ANALYSIS
+# ==========================================
+
+@app.get("/volatility/{ticker}")
+def volatility_forecast(ticker: str):
+
+    from fastapi import HTTPException
+    from volatility_model import predict_volatility
+
+    try:
+        return predict_volatility(ticker)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        ) from error
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to complete volatility analysis."
+        ) from error
+
+
+
+
+# ==========================================
+# STOCK DIRECTION CLASSIFICATION
+# ==========================================
+
+@app.get("/direction/{ticker}/{model_key}")
+def direction_forecast(ticker: str, model_key: str):
+
+    from fastapi import HTTPException
+    from direction_model import predict_direction
+
+    try:
+        return predict_direction(ticker, model_key)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        ) from error
+
+    except Exception as error:
+        import traceback
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Stock direction analysis failed."
+        ) from error
+
