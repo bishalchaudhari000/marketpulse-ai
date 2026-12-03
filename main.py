@@ -239,10 +239,30 @@ def get_live_price(ticker: str):
 def predict(ticker: str):
     ticker = ticker.upper().strip()
 
-    data = predict_stock(ticker)
+    if not ticker or not ticker.replace(".", "").replace("-", "").isalnum():
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid stock ticker"
+        )
+
+    try:
+        data = predict_stock(ticker)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+    except Exception as error:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Prediction unavailable: {error}"
+        )
 
     if "error" in data:
-        return data
+        raise HTTPException(
+            status_code=404,
+            detail=data["error"]
+        )
 
     # Preserve existing next-day prediction behavior
     today = datetime.now(MARKET_TZ).date()
