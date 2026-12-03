@@ -34,8 +34,11 @@ def calculate_signal(models, latest_close):
 
     if buy_weight > sell_weight:
         signal = "BUY"
-    else:
+    elif sell_weight > buy_weight:
         signal = "SELL"
+    else: 
+        signal = "HOLD"
+
 
     score = max(buy_weight, sell_weight) / total_weight * 100
 
