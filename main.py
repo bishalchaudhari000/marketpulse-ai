@@ -244,8 +244,9 @@ def predict(ticker: str):
     if "error" in data:
         return data
 
-    # Preserve existing next-day prediction behavior
-    today = datetime.now(MARKET_TZ).date()
+    # Determine the correct target trading session.
+    now_utc = datetime.now(timezone.utc)
+    today = now_utc.astimezone(MARKET_TZ).date()
 
     schedule = market.schedule(
         start_date=today,
@@ -258,21 +259,31 @@ def predict(ticker: str):
             detail="No upcoming trading sessions found"
         )
 
-    future_sessions = [
-        day.date()
-        for day in schedule.index
-        if day.date() > today
-    ]
+    target_date = None
 
-    if not future_sessions:
+    for session_date, session in schedule.iterrows():
+        session_day = session_date.date()
+        market_open = session["market_open"].to_pydatetime()
+
+        # Before today's market opens, use today's session.
+        if session_day == today and now_utc < market_open:
+            target_date = session_day
+            break
+
+        # During or after today's session, use the next session.
+        if session_day > today:
+            target_date = session_day
+            break
+
+    if target_date is None:
         raise HTTPException(
             status_code=503,
             detail="Next trading day not found"
         )
 
-    target_date = str(future_sessions[0])
+    target_date = str(target_date)
 
-    # Save all four model forecasts and trading signal
+    # Save all model forecasts and the trading signal.
     save_result = save_predictions(
         ticker,
         target_date,
@@ -283,6 +294,7 @@ def predict(ticker: str):
     data["save_status"] = save_result
 
     return data
+
 
 
 # ==========================================
