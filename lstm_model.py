@@ -91,7 +91,7 @@ def prepare_data(ticker):
 def predict_lstm(ticker, show_results=False, force_retrain=False):
     ticker = ticker.upper().strip()
 
-    if not ticker.isalnum():
+    if not ticker or not ticker.replace(".", "").replace("-", "").isalnum():
         raise ValueError("Invalid ticker symbol")
 
     (
