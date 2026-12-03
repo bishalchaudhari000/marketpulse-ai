@@ -1,3 +1,4 @@
+from market_data_utils import remove_incomplete_current_day
 from lstm_model import predict_lstm
 import pandas as pd
 import yfinance as yf
@@ -18,7 +19,8 @@ def predict_stock(ticker):
         auto_adjust=True,
         progress=False
     )
-
+    data = remove_incomplete_current_day(data)
+    
     if data.empty:
         return {"error": "No stock data found"}
 
