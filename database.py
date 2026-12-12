@@ -40,12 +40,27 @@ def create_database():
             )
         """)
 
+        # Databases created before prediction history was added do not
+        # have a reference_date column. Add it without losing any rows.
+        columns = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(forecast_runs)")
+        }
+
+        if "reference_date" not in columns:
+            conn.execute(
+                "ALTER TABLE forecast_runs ADD COLUMN reference_date TEXT"
+            )
+
 
 def save_predictions(ticker, target_date, data):
     create_database()
 
     ticker = ticker.upper().strip()
     reference_price = float(data["latest_close"])
+
+    # The trading day whose close is the reference price.
+    reference_date = data.get("latest_date")
 
     signal_data = data.get("trading_signal", {})
 
@@ -76,15 +91,16 @@ def save_predictions(ticker, target_date, data):
         cursor = conn.execute(
             """
             INSERT INTO forecast_runs (
-                ticker, prediction_date, target_date,
-                reference_price, trading_signal,
+                ticker, prediction_date, reference_date,
+                target_date, reference_price, trading_signal,
                 agreement_score, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ticker,
                 prediction_date,
+                reference_date,
                 target_date,
                 reference_price,
                 signal,
@@ -153,7 +169,9 @@ def get_prediction_history(ticker):
         rows = conn.execute(
             """
             SELECT
+                f.id AS run_id,
                 f.prediction_date,
+                f.reference_date,
                 f.target_date,
                 f.ticker,
                 f.reference_price,
@@ -173,6 +191,50 @@ def get_prediction_history(ticker):
         ).fetchall()
 
     return [dict(row) for row in rows]
+
+
+def get_pending_runs(ticker):
+    """Forecast runs for a ticker that still have no actual price."""
+    create_database()
+
+    with get_connection() as conn:
+        conn.row_factory = sqlite3.Row
+
+        rows = conn.execute(
+            """
+            SELECT DISTINCT
+                f.id AS run_id,
+                f.reference_date,
+                f.target_date,
+                f.reference_price
+            FROM forecast_runs f
+            JOIN model_predictions p
+                ON f.id = p.run_id
+            WHERE f.ticker = ? AND p.actual_price IS NULL
+            ORDER BY f.target_date
+            """,
+            (ticker.upper().strip(),)
+        ).fetchall()
+
+    return [dict(row) for row in rows]
+
+
+def set_actual_price(run_id, actual_price):
+    """Save the actual price and each model's error for one forecast run."""
+    create_database()
+
+    actual_price = float(actual_price)
+
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE model_predictions
+            SET actual_price = ?,
+                absolute_error = ABS(predicted_price - ?)
+            WHERE run_id = ?
+            """,
+            (actual_price, actual_price, run_id)
+        )
 
 
 if __name__ == "__main__":

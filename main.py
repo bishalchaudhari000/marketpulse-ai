@@ -1,8 +1,10 @@
 from intraday_model import predict_next_hour
 from models import predict_stock
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
 import yfinance as yf
 from database import save_predictions
+import prediction_history
 import pandas_market_calendars as mcal
 import pandas as pd
 from datetime import datetime, timedelta, timezone
@@ -314,6 +316,83 @@ def predict(ticker: str):
     data["save_status"] = save_result
 
     return data
+
+
+# ==========================================
+# PREDICTION HISTORY (issue #7)
+# ==========================================
+
+def clean_history_ticker(ticker):
+    """Normalize a ticker, or raise 400 if it is not a valid symbol."""
+    ticker = ticker.upper().strip()
+
+    if not ticker or not ticker.replace(".", "").replace("-", "").isalnum():
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid stock ticker"
+        )
+
+    return ticker
+
+
+def refresh_actual_prices(ticker):
+    """
+    Fill in actual prices for finished target days before reading history.
+    If market data is unavailable, history is still returned; forecasts
+    simply stay pending until the next request.
+    """
+    try:
+        return prediction_history.update_completed_predictions(ticker)
+    except Exception as error:
+        return {
+            "updated": 0,
+            "waiting": 0,
+            "skipped": [],
+            "error": f"Actual prices not updated: {error}"
+        }
+
+
+@app.get("/history/{ticker}")
+def get_history(ticker: str, refresh: bool = True):
+    """
+    Saved forecasts for a ticker, newest first. A valid ticker with no
+    saved forecasts returns an empty list.
+    """
+    ticker = clean_history_ticker(ticker)
+
+    update = refresh_actual_prices(ticker) if refresh else None
+
+    return {
+        "ticker": ticker,
+        "update": update,
+        "history": prediction_history.build_history(ticker)
+    }
+
+
+@app.get("/history/{ticker}/metrics")
+def get_history_metrics(ticker: str, refresh: bool = True):
+    """MAE, RMSE and directional accuracy for each model."""
+    ticker = clean_history_ticker(ticker)
+
+    if refresh:
+        refresh_actual_prices(ticker)
+
+    return prediction_history.compute_metrics(ticker)
+
+
+@app.get("/history/{ticker}/export")
+def export_history(ticker: str):
+    """Download the prediction history as a CSV file."""
+    ticker = clean_history_ticker(ticker)
+
+    return Response(
+        content=prediction_history.history_csv(ticker),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="{ticker}_prediction_history.csv"'
+        }
+    )
 
 
 
