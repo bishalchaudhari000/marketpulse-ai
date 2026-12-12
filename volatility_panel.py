@@ -233,11 +233,15 @@ def render_research(ticker):
         )
 
 
-def _render_volatility_content(ticker, api_get):
+def _render_volatility_content(ticker, api_get, in_tab=False):
 
     ticker = str(ticker).upper()
 
-    st.divider()
+    # Inside its own dashboard tab the section needs no divider or
+    # show/hide toggle.
+    if not in_tab:
+        st.divider()
+
     st.subheader("Volatility & Risk Analysis")
 
     st.caption(
@@ -245,7 +249,7 @@ def _render_volatility_content(ticker, api_get):
         "Fixed and Expanding Logistic Regression"
     )
 
-    if not st.toggle(
+    if not in_tab and not st.toggle(
         "Show Volatility & Risk Analysis",
         value=False,
         key="show_volatility_panel"
@@ -685,7 +689,7 @@ def _render_volatility_content(ticker, api_get):
 
 # VOLATILITY_PRESENTATION_V2
 
-def render_volatility_panel(ticker, api_get):
+def render_volatility_panel(ticker, api_get, in_tab=False):
 
     with st.container(key="volatility_panel"):
 
@@ -806,5 +810,5 @@ def render_volatility_panel(ticker, api_get):
 </style>
         """, unsafe_allow_html=True)
 
-        _render_volatility_content(ticker, api_get)
+        _render_volatility_content(ticker, api_get, in_tab)
 
