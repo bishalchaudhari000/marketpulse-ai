@@ -759,7 +759,19 @@ def api_get(path, timeout=180):
         timeout=timeout
     )
 
-    response.raise_for_status()
+    if not response.ok:
+        # Show the backend's own message (for example "No stock data
+        # found") instead of a raw "404 Client Error ... for url" line.
+        try:
+            detail = response.json().get("detail")
+        except ValueError:
+            detail = None
+
+        if isinstance(detail, str) and detail:
+            raise ValueError(detail)
+
+        response.raise_for_status()
+
     result = response.json()
 
     if "error" in result:
@@ -793,6 +805,17 @@ def fetch_history(ticker):
 # ==========================================
 # CHART FUNCTIONS
 # ==========================================
+
+def pan_and_shift_zoom():
+    """
+    Drag to pan a chart and Shift + scroll to zoom it. Plain scrolling
+    scrolls the page instead of zooming the chart under the mouse.
+    """
+    return alt.selection_interval(
+        bind="scales",
+        zoom="wheel![event.shiftKey]"
+    )
+
 
 def style_chart(chart):
     return (
@@ -861,7 +884,7 @@ def make_line_chart(df, columns, colors, height=350):
             ]
         )
         .properties(height=height)
-        .interactive()
+        .add_params(pan_and_shift_zoom())
     )
 
     return style_chart(chart)
@@ -1534,11 +1557,29 @@ def hourly_forecast_panel(stock_ticker):
 
 
 # ==========================================
+# SECTIONS SHOWN FOR EVERY TIMEFRAME
+# ==========================================
+
+from volatility_panel import render_volatility_panel
+from history_panel import render_history_panel
+
+
+def show_shared_panels():
+    """
+    Volatility and prediction history do not depend on the selected
+    forecast timeframe, so they stay visible on every timeframe.
+    """
+    render_volatility_panel(active_ticker, api_get)
+    render_history_panel(active_ticker, api_get, API_URL)
+
+
+# ==========================================
 # NEXT HOUR TAB
 # ==========================================
 
 if timeframe == "Next Hour":
     hourly_forecast_panel(active_ticker)
+    show_shared_panels()
     st.stop()
 
 
@@ -1552,6 +1593,7 @@ if timeframe == "End of Day":
         "Please select Next Hour or Next Day to use "
         "the implemented forecasting models."
     )
+    show_shared_panels()
     st.stop()
 
 
@@ -1612,6 +1654,10 @@ signal_html = f"""
 <p style="color:#A3A3A3;">
 Experimental weighted model agreement.
 Not a probability of profit.
+</p>
+<p style="color:#A3A3A3; font-size:0.85rem;">
+Votes: Linear Regression, Random Forest - Optimized and LSTM, each
+weighted by how far its directional accuracy is above 50%.
 </p>
 </div>
 """
@@ -1778,8 +1824,6 @@ st.divider()
 # VOLATILITY AND RISK ANALYSIS
 # ==========================================
 
-from volatility_panel import render_volatility_panel
-
 render_volatility_panel(active_ticker, api_get)
 
 # ==========================================
@@ -1802,7 +1846,5 @@ st.caption(
 # ==========================================
 # PREDICTION HISTORY AND TRACKING
 # ==========================================
-
-from history_panel import render_history_panel
 
 render_history_panel(active_ticker, api_get, API_URL)

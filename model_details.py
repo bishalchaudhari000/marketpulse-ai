@@ -568,7 +568,10 @@ def show_model_details(model_key):
                 labelFontSize=14,
                 titleFontSize=16,
                 labelLimit=300
-            ).interactive()
+            ).add_params(
+                # Drag to pan, Shift + scroll to zoom; plain scrolling scrolls the page.
+                alt.selection_interval(bind="scales", zoom="wheel![event.shiftKey]")
+            )
             st.altair_chart(fig, width="stretch")
             st.caption("Existing historical holdout results; no new training was requested.")
         elif model_key == "LSTM":
