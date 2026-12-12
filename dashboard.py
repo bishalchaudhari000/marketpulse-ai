@@ -1148,6 +1148,11 @@ if analyze:
                 ticker, None
             )
 
+            # The new forecast was just saved, so reload the history.
+            st.session_state.pop(
+                f"history_result_{ticker}", None
+            )
+
         except (requests.RequestException, ValueError) as error:
             st.error(
                 f"Unable to analyze stock: {error}"
@@ -1792,3 +1797,12 @@ st.caption(
     "prediction errors. Evaluation periods "
     "must be aligned for fair comparison."
 )
+
+
+# ==========================================
+# PREDICTION HISTORY AND TRACKING
+# ==========================================
+
+from history_panel import render_history_panel
+
+render_history_panel(active_ticker, api_get, API_URL)
