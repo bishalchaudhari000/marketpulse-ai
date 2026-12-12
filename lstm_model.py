@@ -8,6 +8,7 @@ import numpy as np
 import tensorflow as tf
 import yfinance as yf
 
+from market_data_utils import remove_incomplete_current_day
 from keras.models import Sequential, load_model
 from keras.layers import Input, LSTM, Dense
 from keras.callbacks import EarlyStopping
@@ -19,7 +20,7 @@ MODEL_DIR = Path(__file__).resolve().parent / "saved_models"
 MODEL_DIR.mkdir(exist_ok=True)
 
 LOOKBACK = 5
-
+MODEL_CONFIG_VERSION = 2
 
 def build_lstm():
     model = Sequential([
@@ -43,7 +44,7 @@ def prepare_data(ticker):
         auto_adjust=True,
         progress=False
     )
-
+    data = remove_incomplete_current_day(data)
     if data.empty or len(data) < 100:
         raise ValueError("Not enough historical stock data")
 
@@ -122,7 +123,7 @@ def predict_lstm(ticker, show_results=False, force_retrain=False):
 
         if (
             saved_metrics.get("latest_date") == latest_date
-            and saved_metrics.get("config_version") == 1
+            and saved_metrics.get("config_version") == MODEL_CONFIG_VERSION
         ):
             use_saved = True
 
@@ -140,7 +141,8 @@ def predict_lstm(ticker, show_results=False, force_retrain=False):
             auto_adjust=True,
             progress=False
         )
-
+        data = remove_incomplete_current_day(data)
+        
         closes = data["Close"].squeeze().dropna()
 
         if len(closes) < LOOKBACK:
@@ -237,7 +239,7 @@ def predict_lstm(ticker, show_results=False, force_retrain=False):
         with open(metrics_path, "w") as file:
             json.dump({
                 "latest_date": latest_date,
-                "config_version": 1,
+                "config_version": MODEL_CONFIG_VERSION,
                 "training_mae": train_mae,
                 "validation_mae": val_mae,
                 "test_mae": test_mae
