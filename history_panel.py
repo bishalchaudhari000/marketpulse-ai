@@ -36,10 +36,11 @@ MODEL_COLORS = {
     "Random Forest": RED,
     "Random Forest - Optimized": GOLD,
     "LSTM": "#60A5FA",
+    "Temporal CNN": "#C084FC",
     "Baseline": GRAY
 }
 
-EXTRA_COLORS = ["#C084FC", "#F472B6", "#2DD4BF", "#FB923C"]
+EXTRA_COLORS = ["#F472B6", "#2DD4BF", "#FB923C", "#A3E635"]
 
 SCOPES = {
     "Same target dates": "common",

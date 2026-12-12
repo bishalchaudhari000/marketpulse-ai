@@ -35,6 +35,7 @@ DAILY_MODELS = [
     "Random Forest",
     "Random Forest - Optimized",
     "LSTM",
+    "Temporal CNN",
     "Baseline"
 ]
 
@@ -1679,7 +1680,14 @@ available_daily_models = [
     if name in results
 ]
 
-columns = st.columns(len(available_daily_models))
+# Three cards per row, so prices are not cut off ("$33...") now that
+# there are six models.
+CARDS_PER_ROW = 3
+
+columns = []
+
+for start in range(0, len(available_daily_models), CARDS_PER_ROW):
+    columns.extend(st.columns(CARDS_PER_ROW))
 
 for col, name in zip(
     columns, available_daily_models
@@ -1768,11 +1776,17 @@ if not comparison.empty:
         "Date"
     )
 
+    # Models without a prediction on some dates send null values.
+    comparison = comparison.apply(
+        pd.to_numeric, errors="coerce"
+    )
+
     chart_columns = [
         "Actual",
         "Linear Regression",
         "Random Forest",
         "Random Forest - Optimized",
+        "Temporal CNN",
         "Baseline"
     ]
 
@@ -1787,6 +1801,7 @@ if not comparison.empty:
             "Linear Regression": GREEN,
             "Random Forest": RED,
             "Random Forest - Optimized": "#D4B76A",
+            "Temporal CNN": "#C084FC",
             "Baseline": GRAY
         }
 
@@ -1807,6 +1822,8 @@ if not comparison.empty:
 
         st.caption(
             "Historical test predictions. "
+            "The Temporal CNN is drawn on the dates its own "
+            "test period covers. "
             "LSTM is excluded from this chart because its "
             "historical prediction series is not returned by the "
             "backend and evaluation dates have not been aligned."
