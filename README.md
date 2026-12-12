@@ -34,6 +34,7 @@ The application combines a FastAPI backend with an interactive Streamlit dashboa
 | Linear Regression | Predicts closing prices using historical price features |
 | Random Forest | Uses an ensemble of decision trees |
 | LSTM Neural Network | Processes sequences of historical stock prices |
+| Temporal CNN | Dilated causal convolutions over 30 daily returns; predicts the next-day return |
 | Baseline | Predicts that the next closing price equals the latest closing price |
 
 ## Installation
@@ -66,6 +67,14 @@ python -m streamlit run dashboard.py
 
 Open the local URL displayed by Streamlit.
 
+## Running the Tests
+
+The tests use a temporary database and fake market data, so they do not need the internet or change `predictions.db`:
+
+    .venv\Scripts\python.exe -m pytest
+
+GitHub Actions runs the same tests on every push (`.github/workflows/tests.yml`), and pull requests show the result.
+
 ## Model Evaluation
 
 MarketPulse AI evaluates models using historical testing data and reports MAE and directional accuracy.
@@ -74,7 +83,6 @@ The trading signal uses an experimental weighted agreement calculation. Model te
 
 ## Future Improvements
 
-- Complete automatic prediction tracking and actual-price comparisons.
 - Align all model evaluation periods.
 - Add selectable historical training windows.
 - Explore intraday market data and updated forecasting.
