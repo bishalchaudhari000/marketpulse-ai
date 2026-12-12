@@ -9,6 +9,7 @@ MODEL_NAMES = {
     "Random Forest": "Random Forest",
     "Random Forest - Optimized": "Random Forest - Optimized",
     "LSTM": "LSTM Neural Network",
+    "Temporal CNN": "Temporal CNN",
     "Baseline": "Baseline",
 }
 
@@ -71,6 +72,37 @@ INFO = {
         {"Historical data requested": "2 years", "Training / validation / testing": "70% / 10% / 20%, chronological", "Scaling": "MinMaxScaler fitted to training prices", "Optimizer": "Adam", "Loss": "MSE", "Maximum epochs": "100", "Batch size": "32", "Early stopping patience": "10"},
         "Neural networks can overfit noisy financial data. The existing API does not supply historical LSTM predictions for a separate test chart.",
         "lstm_model.py"),
+    "Temporal CNN": (
+        "A temporal convolutional network slides learned filters over the last 30 daily returns. "
+        "Causal filters only look at past days, and dilated filters skip 1, 2, 4 and 8 days, so four "
+        "small layers see the whole 30-day window. It predicts tomorrow's percentage return and converts "
+        "it into a closing price, which avoids the price-range problem of price-level models.",
+        r"\hat r_{t+1}=f_\theta(r_{t-29},\dots,r_t),\quad \hat P_{t+1}=P_t\,(1+\hat r_{t+1})",
+        [
+            "Last 30 daily returns, standardized with training statistics (30 x 1)",
+            "4 dilated causal Conv1D blocks: 32 filters, kernel 3, dilations 1 / 2 / 4 / 8, residual connections",
+            "Last time step → Dense 16 (ReLU) → Dense 1",
+            "Predicted return converted into the next closing price",
+        ],
+        {
+            "Historical data requested": "5 years",
+            "Input window": "30 daily returns (receptive field 31 days)",
+            "Prediction target": "Next-day percentage return",
+            "Training / validation / testing": "70% / 10% / 20%, chronological",
+            "Scaling": "Mean and standard deviation of training returns",
+            "Optimizer": "Adam (learning rate 0.001)",
+            "Loss": "Huber (robust to rare large moves)",
+            "Dropout": "0.1",
+            "Maximum epochs": "100",
+            "Batch size": "32",
+            "Early stopping patience": "10",
+            "Random seed": "42",
+        },
+        "Daily returns are mostly noise, so the network's forecasts stay close to the previous close and its "
+        "error ends up near the persistence baseline rather than clearly below it. Its test period (the last "
+        "20% of five years) is longer than the other models' test period, so compare test MAE with the "
+        "baseline over the same period, shown above as the baseline MAE.",
+        "temporal_cnn_model.py"),
     "Baseline": (
         "A persistence forecast uses the most recent daily closing price as the next predicted closing price. No model fitting is needed.",
         r"\hat y_{t+1}=y_t",
@@ -450,6 +482,11 @@ def show_model_details(model_key):
             a.metric("Predicted price", metric_value(result.get("predicted_price"), "$"))
             b.metric("Test MAE", metric_value(result.get("test_mae"), "$"))
             c.metric("Directional accuracy", metric_value(result.get("directional_accuracy"), suffix="%"))
+            if result.get("baseline_test_mae") is not None:
+                st.caption(
+                    "Baseline MAE over the same test period: "
+                    f"{metric_value(result['baseline_test_mae'], '$')}"
+                )
             if data.get("target_date"):
                 st.caption(f"Forecast target: {data['target_date']}")
         else:

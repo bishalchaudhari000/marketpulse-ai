@@ -1,5 +1,6 @@
 from market_data_utils import remove_incomplete_current_day
 from lstm_model import predict_lstm
+from temporal_cnn_model import predict_temporal_cnn
 import pandas as pd
 import yfinance as yf
 from sklearn.linear_model import LinearRegression
@@ -156,6 +157,30 @@ def predict_stock(ticker):
     results["Random Forest - Optimized"] = optimized_result
     chart_data["Random Forest - Optimized"] = optimized_predictions
 
+    # Temporal CNN - third beyond-the-course model.
+    # If it fails (for example, a stock with too little history), the
+    # other forecasts are still returned.
+    try:
+        tcn = predict_temporal_cnn(ticker)
+
+        results["Temporal CNN"] = {
+            "predicted_price": tcn["predicted_price"],
+            "test_mae": tcn["test_mae"],
+            "directional_accuracy": tcn["directional_accuracy"],
+            "baseline_test_mae": tcn["baseline_test_mae"]
+        }
+
+        # Its test period covers these chart dates, so it can be drawn
+        # on the same Actual vs. Predicted chart.
+        tcn_predictions = {
+            row["date"]: row["predicted"]
+            for row in tcn["test_predictions"]
+        }
+        chart_data["Temporal CNN"] = chart_data["Date"].map(tcn_predictions)
+
+    except Exception as error:
+        print(f"WARNING: Temporal CNN unavailable for {ticker}: {error}")
+
     signal_result = calculate_signal(
     results,
     float(close.iloc[-1])
@@ -166,6 +191,12 @@ def predict_stock(ticker):
     "latest_date": str(close.index[-1].date()),
     "models": results,
     "trading_signal": signal_result,
-    "chart_data": chart_data.round(2).to_dict(orient="records")
+    # Missing values (a model with no prediction on a date) become null,
+    # because NaN is not valid JSON.
+    "chart_data": (
+        chart_data.round(2).astype(object)
+        .where(chart_data.notna(), None)
+        .to_dict(orient="records")
+    )
     
 }
