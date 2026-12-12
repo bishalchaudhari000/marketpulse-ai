@@ -163,6 +163,7 @@ def predict_stock(ticker):
     return {
     "ticker": ticker,
     "latest_close": round(float(close.iloc[-1]), 2),
+    "latest_date": str(close.index[-1].date()),
     "models": results,
     "trading_signal": signal_result,
     "chart_data": chart_data.round(2).to_dict(orient="records")
