@@ -547,17 +547,21 @@ def _render_table(rows, ticker, api_url):
         st.caption(f"CSV export unavailable: {error}")
 
 
-def _render_history_content(ticker, api_get, api_url):
+def _render_history_content(ticker, api_get, api_url, in_tab=False):
     ticker = str(ticker).upper()
 
-    st.divider()
+    # Inside its own dashboard tab the section needs no divider or
+    # show/hide toggle.
+    if not in_tab:
+        st.divider()
+
     st.subheader("Prediction History & Tracking")
 
     st.caption(
         "Saved next-day forecasts compared with what actually happened"
     )
 
-    if not st.toggle(
+    if not in_tab and not st.toggle(
         "Show Prediction History",
         value=False,
         key="show_history_panel"
@@ -616,7 +620,7 @@ def _render_history_content(ticker, api_get, api_url):
     )
 
 
-def render_history_panel(ticker, api_get, api_url):
+def render_history_panel(ticker, api_get, api_url, in_tab=False):
 
     with st.container(key="history_panel"):
 
@@ -641,4 +645,4 @@ def render_history_panel(ticker, api_get, api_url):
         </style>
         """, unsafe_allow_html=True)
 
-        _render_history_content(ticker, api_get, api_url)
+        _render_history_content(ticker, api_get, api_url, in_tab)
