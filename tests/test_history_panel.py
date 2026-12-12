@@ -189,7 +189,7 @@ def test_error_rows_only_completed():
 
 
 def test_series_colors_known_and_new_models():
-    colors = hp.series_colors(["Actual", "LSTM", "Temporal CNN", "Another"])
+    colors = hp.series_colors(["Actual", "LSTM", "New Model", "Another"])
 
     assert colors[0] == hp.WHITE
     assert colors[1] == hp.MODEL_COLORS["LSTM"]
