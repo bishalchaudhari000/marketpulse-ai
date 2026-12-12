@@ -1196,40 +1196,10 @@ if data is None or active_ticker is None:
 
 
 # ==========================================
-# TIMEFRAME SELECTOR
+# MARKET ANALYSIS HEADER
 # ==========================================
 
 st.subheader(f"{active_ticker} Market Analysis")
-
-st.markdown("### Forecast Timeframe")
-
-timeframe = st.segmented_control(
-    "Select prediction period",
-    options=[
-        "Next Hour",
-        "End of Day",
-        "Next Day"
-    ],
-    key="forecast_timeframe"
-)
-
-if timeframe == "Next Hour":
-    st.caption(
-        "Predicting the price 60 minutes after "
-        "the latest completed market observation."
-    )
-
-elif timeframe == "End of Day":
-    st.caption(
-        "End-of-day forecasting is not implemented "
-        "in this version."
-    )
-
-else:
-    st.caption(
-        "Predicting the next trading day's "
-        "closing price."
-    )
 
 
 # ==========================================
@@ -1558,92 +1528,104 @@ def hourly_forecast_panel(stock_ticker):
 
 
 # ==========================================
-# SECTIONS SHOWN FOR EVERY TIMEFRAME
+# TABS
 # ==========================================
 
 from volatility_panel import render_volatility_panel
 from history_panel import render_history_panel
 
-
-def show_shared_panels():
-    """
-    Volatility and prediction history do not depend on the selected
-    forecast timeframe, so they stay visible on every timeframe.
-    """
-    render_volatility_panel(active_ticker, api_get)
-    render_history_panel(active_ticker, api_get, API_URL)
-
-
-# ==========================================
-# NEXT HOUR TAB
-# ==========================================
-
-if timeframe == "Next Hour":
-    hourly_forecast_panel(active_ticker)
-    show_shared_panels()
-    st.stop()
-
-
-# ==========================================
-# END OF DAY TAB
-# ==========================================
-
-if timeframe == "End of Day":
-    st.info(
-        "End-of-day forecasting is a future enhancement. "
-        "Please select Next Hour or Next Day to use "
-        "the implemented forecasting models."
-    )
-    show_shared_panels()
-    st.stop()
-
-
-# ==========================================
-# NEXT DAY TAB
-# ==========================================
-
 results = data["models"]
 current = float(data["latest_close"])
 
-st.caption(
-    f"Next-day models use historical daily data. "
-    f"Last daily closing price: ${current:,.2f}. "
-    "The latest intraday price is displayed above "
-    "but is not yet used by these models."
-)
+TIMEFRAMES = ["Next Day", "Next Hour"]
+
+# "End of Day" was removed (it was never implemented). Reset an old
+# saved choice so the selector always shows a valid option.
+if st.session_state.get("forecast_timeframe") not in TIMEFRAMES:
+    st.session_state.forecast_timeframe = "Next Day"
+
+# Larger, gold tab labels to match the dashboard theme.
+st.markdown("""
+<style>
+[role="tablist"] { gap: 1.75rem; }
+[data-testid="stTab"] p { font-size: 1.1rem !important; font-weight: 600 !important; }
+[data-testid="stTab"][aria-selected="true"] p { color: #D4B76A !important; }
+[data-testid="stTab"][aria-selected="true"] { border-bottom: 2px solid #D4B76A; }
+</style>
+""", unsafe_allow_html=True)
+
+tab_forecast, tab_performance, tab_volatility, tab_history = st.tabs([
+    "Price Forecast",
+    "Model Performance",
+    "Volatility & Risk",
+    "Prediction History"
+])
 
 
 # ==========================================
-# BUY / SELL SIGNAL
+# TAB 1: PRICE FORECAST
 # ==========================================
 
-signal_data = data.get(
-    "trading_signal", {}
-)
+with tab_forecast:
+    timeframe = st.segmented_control(
+        "Forecast timeframe",
+        options=TIMEFRAMES,
+        key="forecast_timeframe"
+    ) or "Next Day"
 
-signal = signal_data.get(
-    "signal", "UNRELIABLE"
-)
+    if timeframe == "Next Hour":
+        st.caption(
+            "Predicting the price 60 minutes after "
+            "the latest completed market observation."
+        )
 
-score = float(
-    signal_data.get("score", 0)
-)
+        hourly_forecast_panel(active_ticker)
 
-if signal == "BUY":
-    signal_color = GREEN
-    symbol = "▲"
+    else:
+        st.caption(
+            "Predicting the next trading day's "
+            "closing price."
+        )
 
-elif signal == "SELL":
-    signal_color = RED
-    symbol = "▼"
+        st.caption(
+            f"Next-day models use historical daily data. "
+            f"Last daily closing price: ${current:,.2f}. "
+            "The latest intraday price is displayed above "
+            "but is not yet used by these models."
+        )
 
-else:
-    signal_color = GRAY
-    symbol = "●"
 
-safe_signal = html.escape(str(signal))
+        # ==========================================
+        # BUY / SELL SIGNAL
+        # ==========================================
 
-signal_html = f"""
+        signal_data = data.get(
+            "trading_signal", {}
+        )
+
+        signal = signal_data.get(
+            "signal", "UNRELIABLE"
+        )
+
+        score = float(
+            signal_data.get("score", 0)
+        )
+
+        if signal == "BUY":
+            signal_color = GREEN
+            symbol = "▲"
+
+        elif signal == "SELL":
+            signal_color = RED
+            symbol = "▼"
+
+        else:
+            signal_color = GRAY
+            symbol = "●"
+
+        safe_signal = html.escape(str(signal))
+
+        signal_html = f"""
 <div class="signal-card" style="border-color:{signal_color};">
 <div class="section-label">AI Trading Signal</div>
 <div class="signal-title" style="color:{signal_color};">
@@ -1663,205 +1645,216 @@ weighted by how far its directional accuracy is above 50%.
 </div>
 """
 
-st.markdown(
-    signal_html.strip(),
-    unsafe_allow_html=True
-)
+        st.markdown(
+            signal_html.strip(),
+            unsafe_allow_html=True
+        )
 
 
-# ==========================================
-# NEXT DAY FORECAST CARDS
-# ==========================================
+        # ==========================================
+        # NEXT DAY FORECAST CARDS
+        # ==========================================
 
-st.subheader("Next Trading Day Forecasts")
+        st.subheader("Next Trading Day Forecasts")
 
-available_daily_models = [
-    name for name in DAILY_MODELS
-    if name in results
-]
+        available_daily_models = [
+            name for name in DAILY_MODELS
+            if name in results
+        ]
 
-# Three cards per row, so prices are not cut off ("$33...") now that
-# there are six models.
-CARDS_PER_ROW = 3
+        # Three cards per row, so prices are not cut off ("$33...") now that
+        # there are six models.
+        CARDS_PER_ROW = 3
 
-columns = []
+        columns = []
 
-for start in range(0, len(available_daily_models), CARDS_PER_ROW):
-    columns.extend(st.columns(CARDS_PER_ROW))
+        for start in range(0, len(available_daily_models), CARDS_PER_ROW):
+            columns.extend(st.columns(CARDS_PER_ROW))
 
-for col, name in zip(
-    columns, available_daily_models
-):
-    result = results[name]
+        for col, name in zip(
+            columns, available_daily_models
+        ):
+            result = results[name]
 
-    predicted = float(
-        result["predicted_price"]
-    )
-
-    change = (
-        (predicted - current) / current * 100
-        if current else 0
-    )
-
-    with col:
-        st.metric(
-            label=name,
-            value=f"${predicted:,.2f}",
-            delta=(
-                None if name == "Baseline"
-                else f"{change:+.2f}%"
+            predicted = float(
+                result["predicted_price"]
             )
-        )
 
-st.divider()
+            change = (
+                (predicted - current) / current * 100
+                if current else 0
+            )
+
+            with col:
+                st.metric(
+                    label=name,
+                    value=f"${predicted:,.2f}",
+                    delta=(
+                        None if name == "Baseline"
+                        else f"{change:+.2f}%"
+                    )
+                )
+
+        st.divider()
+
+
+        # ==========================================
+        # HISTORICAL STOCK CHART
+        # ==========================================
+
+        st.subheader("Historical Stock Price")
+
+        try:
+            history = fetch_history(active_ticker)
+
+            if not history.empty:
+                historical = pd.DataFrame({
+                    "Closing Price": history[
+                        "Close"
+                    ].squeeze()
+                })
+
+                historical.index.name = "Date"
+
+                chart = make_line_chart(
+                    historical,
+                    ["Closing Price"],
+                    [WHITE],
+                    height=350
+                )
+
+                st.altair_chart(
+                    chart,
+                    width="stretch"
+                )
+
+            else:
+                st.warning(
+                    "Historical stock data unavailable."
+                )
+
+        except Exception as error:
+            st.warning(
+                f"Unable to load historical chart: {error}"
+            )
 
 
 # ==========================================
-# HISTORICAL STOCK CHART
+# TAB 2: MODEL PERFORMANCE (BACKTEST)
 # ==========================================
 
-st.subheader("Historical Stock Price")
+with tab_performance:
+    st.caption(
+        "How the next-day models performed on past prices they were "
+        "not trained on (a backtest). For how saved forecasts turned "
+        "out on real trading days, see the Prediction History tab."
+    )
 
-try:
-    history = fetch_history(active_ticker)
+    # ==========================================
+    # ACTUAL VS PREDICTED
+    # ==========================================
 
-    if not history.empty:
-        historical = pd.DataFrame({
-            "Closing Price": history[
-                "Close"
-            ].squeeze()
-        })
+    st.subheader("Actual vs. Predicted Prices")
 
-        historical.index.name = "Date"
+    comparison = pd.DataFrame(
+        data.get("chart_data", [])
+    )
 
-        chart = make_line_chart(
-            historical,
-            ["Closing Price"],
-            [WHITE],
-            height=350
+    if not comparison.empty:
+        comparison["Date"] = pd.to_datetime(
+            comparison["Date"]
         )
 
-        st.altair_chart(
-            chart,
-            width="stretch"
+        comparison = comparison.set_index(
+            "Date"
         )
+
+        # Models without a prediction on some dates send null values.
+        comparison = comparison.apply(
+            pd.to_numeric, errors="coerce"
+        )
+
+        chart_columns = [
+            "Actual",
+            "Linear Regression",
+            "Random Forest",
+            "Random Forest - Optimized",
+            "Temporal CNN",
+            "Baseline"
+        ]
+
+        available_columns = [
+            name for name in chart_columns
+            if name in comparison.columns
+        ]
+
+        if available_columns:
+            colors = {
+                "Actual": WHITE,
+                "Linear Regression": GREEN,
+                "Random Forest": RED,
+                "Random Forest - Optimized": "#D4B76A",
+                "Temporal CNN": "#C084FC",
+                "Baseline": GRAY
+            }
+
+            chart = make_line_chart(
+                comparison,
+                available_columns,
+                [
+                    colors[name]
+                    for name in available_columns
+                ],
+                height=380
+            )
+
+            st.altair_chart(
+                chart,
+                width="stretch"
+            )
+
+            st.caption(
+                "Historical test predictions. "
+                "The Temporal CNN is drawn on the dates its own "
+                "test period covers. "
+                "LSTM is excluded from this chart because its "
+                "historical prediction series is not returned by the "
+                "backend and evaluation dates have not been aligned."
+            )
 
     else:
-        st.warning(
-            "Historical stock data unavailable."
+        st.info(
+            "Historical prediction data unavailable."
         )
 
-except Exception as error:
-    st.warning(
-        f"Unable to load historical chart: {error}"
+    # ==========================================
+    # NEXT DAY MODEL PERFORMANCE
+    # ==========================================
+
+    show_performance(
+        results,
+        list(results.keys()),
+        ""
+    )
+
+    st.caption(
+        "Lower MAE indicates smaller historical "
+        "prediction errors. Evaluation periods "
+        "must be aligned for fair comparison."
     )
 
 
 # ==========================================
-# ACTUAL VS PREDICTED
+# TAB 3: VOLATILITY AND RISK
 # ==========================================
 
-st.subheader("Actual vs. Predicted Prices")
-
-comparison = pd.DataFrame(
-    data.get("chart_data", [])
-)
-
-if not comparison.empty:
-    comparison["Date"] = pd.to_datetime(
-        comparison["Date"]
-    )
-
-    comparison = comparison.set_index(
-        "Date"
-    )
-
-    # Models without a prediction on some dates send null values.
-    comparison = comparison.apply(
-        pd.to_numeric, errors="coerce"
-    )
-
-    chart_columns = [
-        "Actual",
-        "Linear Regression",
-        "Random Forest",
-        "Random Forest - Optimized",
-        "Temporal CNN",
-        "Baseline"
-    ]
-
-    available_columns = [
-        name for name in chart_columns
-        if name in comparison.columns
-    ]
-
-    if available_columns:
-        colors = {
-            "Actual": WHITE,
-            "Linear Regression": GREEN,
-            "Random Forest": RED,
-            "Random Forest - Optimized": "#D4B76A",
-            "Temporal CNN": "#C084FC",
-            "Baseline": GRAY
-        }
-
-        chart = make_line_chart(
-            comparison,
-            available_columns,
-            [
-                colors[name]
-                for name in available_columns
-            ],
-            height=380
-        )
-
-        st.altair_chart(
-            chart,
-            width="stretch"
-        )
-
-        st.caption(
-            "Historical test predictions. "
-            "The Temporal CNN is drawn on the dates its own "
-            "test period covers. "
-            "LSTM is excluded from this chart because its "
-            "historical prediction series is not returned by the "
-            "backend and evaluation dates have not been aligned."
-        )
-
-else:
-    st.info(
-        "Historical prediction data unavailable."
-    )
-
-st.divider()
+with tab_volatility:
+    render_volatility_panel(active_ticker, api_get, in_tab=True)
 
 
 # ==========================================
-# VOLATILITY AND RISK ANALYSIS
+# TAB 4: PREDICTION HISTORY AND TRACKING
 # ==========================================
 
-render_volatility_panel(active_ticker, api_get)
-
-# ==========================================
-# NEXT DAY MODEL PERFORMANCE
-# ==========================================
-
-show_performance(
-    results,
-    list(results.keys()),
-    ""
-)
-
-st.caption(
-    "Lower MAE indicates smaller historical "
-    "prediction errors. Evaluation periods "
-    "must be aligned for fair comparison."
-)
-
-
-# ==========================================
-# PREDICTION HISTORY AND TRACKING
-# ==========================================
-
-render_history_panel(active_ticker, api_get, API_URL)
+with tab_history:
+    render_history_panel(active_ticker, api_get, API_URL, in_tab=True)
