@@ -1,4 +1,4 @@
-"""Tests for prediction tracking and history (issue #7)."""
+# Tests for prediction tracking and history (issue #7).
 
 import sqlite3
 from datetime import date, datetime, timezone
@@ -60,13 +60,12 @@ def test_comparable_price_without_adjustment():
 
 
 def test_comparable_price_after_stock_split():
-    # Saved at $200. After a 2-for-1 split Yahoo reports the reference day
-    # as $100 and the target day as $105: a 5% rise, so $210 on the saved basis.
+    # saved at $200, then a 2-for-1 split: $100 -> $105 is +5%, so $210 on the old basis
     assert ph.comparable_actual_price(200.0, 100.0, 105.0) == pytest.approx(210.0)
 
 
 def test_comparable_price_after_dividend_adjustment():
-    # A dividend lowers both adjusted prices by the same factor.
+    # a dividend lowers both adjusted prices by the same amount
     factor = 0.98
     actual = ph.comparable_actual_price(50.0, 50.0 * factor, 51.0 * factor)
     assert actual == pytest.approx(51.0)
@@ -119,7 +118,7 @@ def test_reference_date_is_saved():
 
 
 def test_old_database_gets_reference_date_column(temp_database):
-    # A database created before this feature, with one saved forecast.
+    # old database from before this feature, with one forecast
     with sqlite3.connect(temp_database) as conn:
         conn.execute("""
             CREATE TABLE forecast_runs (
@@ -187,7 +186,7 @@ def test_unfinished_target_day_is_not_filled():
 
 
 def test_actual_price_uses_saved_basis_after_split():
-    # Forecast saved at $200; a 2-for-1 split happened afterwards.
+    # saved at $200, then a 2-for-1 split
     database.save_predictions(
         "NVDA", "2026-12-11",
         make_forecast(200.0, {"LSTM": 204.0}, "2026-12-10")
@@ -202,7 +201,7 @@ def test_actual_price_uses_saved_basis_after_split():
 
 
 def test_forecast_without_reference_date_uses_previous_session():
-    # Forecasts saved before this feature have no reference_date.
+    # old forecasts don't have a reference_date
     database.save_predictions(
         "AAPL", "2026-12-14",
         make_forecast(100.0, {"LSTM": 99.0})
@@ -298,8 +297,8 @@ def test_csv_export_with_no_history_has_header_only():
 # METRICS
 # ==========================================
 
+# Save a forecast and fill in its actual price.
 def fill(ticker, target, reference_price, predictions, actual):
-    """Save a forecast and fill in its actual price."""
     database.save_predictions(
         ticker, target, make_forecast(reference_price, predictions)
     )
@@ -331,7 +330,7 @@ def test_baseline_has_no_directional_accuracy():
 
 
 def test_models_compared_on_same_target_dates():
-    # A model added later only has the second forecast.
+    # model added later only has the second forecast
     fill("AAPL", "2026-12-10", 100.0, {"LSTM": 110.0}, 100.0)
     fill("AAPL", "2026-12-11", 100.0, {"LSTM": 101.0, "New Model": 103.0}, 100.0)
 

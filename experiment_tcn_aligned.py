@@ -1,41 +1,16 @@
-"""
-Temporal CNN on the aligned TSLA comparison.
-
-The supplementary comparison evaluates Linear Regression, Random Forest,
-LSTM and the persistence baseline on the same saved TSLA data:
-
-    raw prices   submission_datasets/supplementary/TSLA_raw_prices.csv
-    training     2024-12-04 to 2026-04-22  (345 target days)
-    validation   2026-04-23 to 2026-07-06  (50 target days)
-    testing      2026-07-07 to 2026-11-25  (101 target days)
-
-This script adds the Temporal CNN (temporal_cnn_model.py) to that
-comparison using the same saved prices and the same target days, so its
-numbers can be compared directly with the other models.
-
-Differences from the other models, by design of the TCN:
-* Input: the last 30 daily returns instead of the last 5 prices.
-  The first 26 training days do not have 30 earlier returns, so the TCN
-  trains on 319 of the 345 training days. Validation and testing days
-  are identical to the other models.
-* Target: the next daily return, converted back into a price with
-  predicted_price = previous_close * (1 + predicted_return).
-* Scaling uses the mean and standard deviation of training returns only.
-
-Neural network results change with the random seed, so the model is
-trained with five seeds. The main row uses seed 42 (the project default);
-all five runs are saved so the spread can be reported.
-
-Run:
-    .venv\\Scripts\\python.exe experiment_tcn_aligned.py
-
-Outputs (written to both supplementary_comparison/ and
-submission_datasets/supplementary/):
-    aligned_results.csv              Temporal CNN row added
-    aligned_predictions.csv          Temporal CNN column added
-    temporal_cnn_learning_history.csv
-    temporal_cnn_seed_runs.csv
-"""
+# Runs the Temporal CNN on the same TSLA data and dates as the other models
+# in the aligned comparison (LR, RF, LSTM, baseline) so we can compare them.
+#
+# Train 2024-12-04 to 2026-04-22, validation to 2026-07-06,
+# test 2026-07-07 to 2026-11-25 (101 days).
+#
+# The TCN needs 30 past returns, so it trains on 319 of the 345 training
+# days. Validation and test days are the same as the other models.
+# It's trained with 5 seeds since results change a bit each run
+# (seed 42 is the one in the table).
+#
+# Run: .venv\Scripts\python.exe experiment_tcn_aligned.py
+# Adds the TCN to aligned_results.csv and aligned_predictions.csv.
 
 import csv
 import random
@@ -58,8 +33,8 @@ BASELINE_NAME = "Persistence Baseline"
 SEEDS = [42, 1, 7, 123, 2026]
 
 
+# Row numbers of each split's dates in the raw prices.
 def load_split_indices(prices):
-    """Raw-price row numbers of the target days in each saved split."""
     indices = {}
 
     for split in ["training", "validation", "testing"]:
@@ -74,11 +49,8 @@ def load_split_indices(prices):
     return indices
 
 
+# For day k: input = the 30 returns before day k, target = return on day k.
 def build_samples(close, returns, target_rows, mean, std):
-    """
-    Input for target day k: the 30 returns before day k (days k-30..k-1).
-    Target: the return on day k. Only uses prices before day k as input.
-    """
     lookback = tcn.LOOKBACK
     rows = np.array([k for k in target_rows if k - lookback >= 1])
 
@@ -103,7 +75,7 @@ def run(seed, close, returns, indices):
     np.random.seed(seed)
     tf.keras.utils.set_random_seed(seed)
 
-    # Scaling statistics come from training-period returns only.
+    # mean/std from training returns only
     train_returns = returns[1:indices["training"].max() + 1]
     mean, std = train_returns.mean(), train_returns.std()
 
@@ -198,8 +170,7 @@ def main():
     ]
     test_predictions = [repr(float(v)) for v in main_predictions["testing"]]
 
-    # Edit the saved CSVs as text so the other models' values stay
-    # byte-for-byte as they were; only the Temporal CNN is added.
+    # edit the CSVs as text so the other models' numbers stay exactly the same
     for output_dir in OUTPUT_DIRS:
         results_path = output_dir / "aligned_results.csv"
         rows = [r for r in read_rows(results_path) if r[0] != MODEL_NAME]

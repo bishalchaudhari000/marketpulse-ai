@@ -1,4 +1,4 @@
-"""Tests for the Temporal CNN price model (temporal_cnn_model.py)."""
+# Tests for the Temporal CNN price model (temporal_cnn_model.py).
 
 import numpy as np
 import pandas as pd
@@ -7,8 +7,8 @@ import pytest
 import temporal_cnn_model as tcn
 
 
+# A random-walk price series on business days, starting at $100.
 def synthetic_closes(days=420, seed=0):
-    """A random-walk price series on business days, starting at $100."""
     rng = np.random.default_rng(seed)
     returns = rng.normal(0.0005, 0.015, days)
     prices = 100 * np.cumprod(1 + returns)
@@ -85,7 +85,7 @@ def test_prepare_data_aligns_prices_with_targets():
     first_target = prepared["target_dates"][0]
     position = close.index.get_loc(first_target)
 
-    # Each target's previous close is the close one trading day earlier.
+    # previous close should be the day before the target
     assert prepared["previous_close"][0] == pytest.approx(close.iloc[position - 1])
     assert prepared["actual_close"][0] == pytest.approx(close.iloc[position])
     assert len(prepared["X"]) == len(prepared["y"]) == len(prepared["target_dates"])
@@ -96,7 +96,7 @@ def test_scaling_uses_training_period_only():
     close = synthetic_closes()
     baseline = tcn.prepare_data(close)
 
-    # A huge jump at the very end (test period) must not change the scaling.
+    # a big jump in the test period shouldn't change the scaling (no leakage)
     shocked = close.copy()
     shocked.iloc[-1] = shocked.iloc[-2] * 1.5
     after = tcn.prepare_data(shocked)
@@ -119,9 +119,9 @@ def test_invalid_ticker_rejected():
 # TRAINING, SAVING AND PREDICTION
 # ==========================================
 
+# Save models in a temporary folder and train for only 2 epochs.
 @pytest.fixture
 def quick_training(tmp_path, monkeypatch):
-    """Save models in a temporary folder and train for only 2 epochs."""
     monkeypatch.setattr(tcn, "MODEL_DIR", tmp_path)
     monkeypatch.setattr(tcn, "MAX_EPOCHS", 2)
     return tmp_path
@@ -141,7 +141,7 @@ def test_prediction_result(quick_training):
     assert result["test_mae"] > 0
     assert result["baseline_test_mae"] > 0
 
-    # The price is the latest close moved by the predicted return.
+    # price = last close * (1 + predicted return)
     expected = close.iloc[-1] * (1 + result["predicted_return_pct"] / 100)
     assert result["predicted_price"] == pytest.approx(expected, abs=0.01)
 

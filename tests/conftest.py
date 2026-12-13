@@ -1,9 +1,5 @@
-"""
-Shared test setup.
-
-Every test gets its own empty SQLite database in a temporary folder, so
-tests never read or change the real predictions.db.
-"""
+# Shared test setup. Each test uses its own empty database in a temp folder
+# so the real predictions.db is never touched.
 
 from datetime import date
 
@@ -19,8 +15,8 @@ def temp_database(tmp_path, monkeypatch):
     return tmp_path / "test_predictions.db"
 
 
+# Build the dictionary that /predict passes to save_predictions.
 def make_forecast(reference_price, predictions, reference_date=None, signal="BUY"):
-    """Build the dictionary that /predict passes to save_predictions."""
     data = {
         "latest_close": reference_price,
         "trading_signal": {"signal": signal, "score": 75.0},
@@ -36,12 +32,8 @@ def make_forecast(reference_price, predictions, reference_date=None, signal="BUY
     return data
 
 
+# Fake version of fetch_adjusted_closes that returns the given prices instead of using Yahoo.
 def fake_closes(prices):
-    """
-    Build a replacement for prediction_history.fetch_adjusted_closes that
-    returns the given {"YYYY-MM-DD": price} closes instead of calling
-    Yahoo Finance.
-    """
     series = pd.Series({
         date.fromisoformat(day): price
         for day, price in prices.items()

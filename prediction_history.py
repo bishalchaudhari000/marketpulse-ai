@@ -1,32 +1,14 @@
-"""
-Prediction tracking and history (GitHub issue #7).
-
-This module does three jobs:
-
-1. Finds saved forecasts whose target trading day has finished.
-2. Fills in the actual closing price for those forecasts, on the same
-   price basis as the saved reference price (see below).
-3. Computes accuracy metrics (MAE, RMSE, directional accuracy) so the
-   models can be compared on the same target dates.
-
-Why prices need to be made "comparable"
----------------------------------------
-The models are trained on Yahoo Finance *adjusted* prices. When a company
-pays a dividend or splits its stock, Yahoo rewrites all earlier adjusted
-prices. A reference price saved last week may no longer match the
-adjusted price Yahoo reports today for the same day.
-
-So we never compare a saved price directly with a freshly downloaded one.
-Instead we measure the actual move from the reference day to the target
-day using freshly downloaded prices (both days on today's basis), and
-apply that move to the saved reference price:
-
-    comparable_actual = reference_price * (adj_target / adj_reference)
-
-The ratio adj_target / adj_reference is unaffected by later adjustments,
-because Yahoo scales both days by the same factor. The result is on the
-same basis as the saved reference and predicted prices.
-"""
+# Prediction history (issue #7).
+#
+# Fills in the actual closing price for saved forecasts once their target
+# day is over, and calculates MAE, RMSE and directional accuracy.
+#
+# Note: Yahoo changes old adjusted prices after dividends and splits, so a
+# saved price can't be compared with a new download directly. Instead we
+# take the % move from the reference day to the target day (both from the
+# new download) and apply it to the saved reference price:
+#
+#     actual = reference_price * (adj_target / adj_reference)
 
 import math
 from datetime import datetime, timedelta, timezone
@@ -42,8 +24,8 @@ from market_data_utils import MARKET_TZ, NYSE
 # TRADING CALENDAR HELPERS
 # ==========================================
 
+# Accept a date, datetime, or 'YYYY-MM-DD' string.
 def _to_date(value):
-    """Accept a date, datetime, or 'YYYY-MM-DD' string."""
     if isinstance(value, str):
         return datetime.strptime(value[:10], "%Y-%m-%d").date()
 
@@ -53,12 +35,8 @@ def _to_date(value):
     return value
 
 
+# True if the market already closed on target_date (closing price is final).
 def is_session_complete(target_date, now_utc=None):
-    """
-    True when the NYSE session on target_date has closed, so its daily
-    closing price is final. Non-trading days are never "complete" because
-    they have no closing price.
-    """
     target_date = _to_date(target_date)
     now_utc = now_utc or datetime.now(timezone.utc)
 
@@ -75,14 +53,8 @@ def is_session_complete(target_date, now_utc=None):
     return now_utc >= market_close
 
 
+# Last trading day before target_date (for old forecasts saved without a reference date).
 def previous_session(target_date):
-    """
-    The last NYSE trading session before target_date.
-
-    Used for forecasts saved before the reference date was stored: a
-    next-trading-day forecast is always based on the previous session's
-    close.
-    """
     target_date = _to_date(target_date)
 
     schedule = NYSE.schedule(
@@ -100,13 +72,9 @@ def previous_session(target_date):
 # MARKET DATA
 # ==========================================
 
+# Download adjusted daily closes from start_date to end_date (inclusive).
+# The tests replace this so they don't need the internet.
 def fetch_adjusted_closes(ticker, start_date, end_date):
-    """
-    Download adjusted daily closes from start_date through end_date
-    (inclusive). Returns a pandas Series indexed by date.
-
-    Tests replace this function so they never call the internet.
-    """
     data = yf.download(
         ticker,
         start=str(start_date),
@@ -121,7 +89,7 @@ def fetch_adjusted_closes(ticker, start_date, end_date):
 
     closes = data["Close"]
 
-    # yfinance returns one column per ticker; we asked for one ticker.
+    # only one ticker, so take its column
     if isinstance(closes, pd.DataFrame):
         closes = closes.iloc[:, 0]
 
@@ -131,11 +99,8 @@ def fetch_adjusted_closes(ticker, start_date, end_date):
     return closes
 
 
+# Actual close on the same basis as the saved reference price (see top of file).
 def comparable_actual_price(reference_price, adj_reference, adj_target):
-    """
-    Put the actual target-day close on the same basis as the saved
-    reference price. See the module docstring for why.
-    """
     if adj_reference <= 0:
         raise ValueError("Adjusted reference price must be positive")
 
@@ -146,14 +111,9 @@ def comparable_actual_price(reference_price, adj_reference, adj_target):
 # FILLING IN ACTUAL PRICES
 # ==========================================
 
+# Fill in actual prices for forecasts whose target day is over.
+# Returns how many were updated, are still waiting, or were skipped.
 def update_completed_predictions(ticker, now_utc=None, fetch=None):
-    """
-    Fill in actual prices for every saved forecast of this ticker whose
-    target session has finished and that has no actual price yet.
-
-    Returns a summary: how many forecasts were updated, how many are still
-    waiting for their target day, and any that could not be filled.
-    """
     ticker = ticker.upper().strip()
     now_utc = now_utc or datetime.now(timezone.utc)
     fetch = fetch or fetch_adjusted_closes
@@ -189,7 +149,7 @@ def update_completed_predictions(ticker, now_utc=None, fetch=None):
     if not completed:
         return summary
 
-    # One download covers every completed forecast.
+    # download once for all completed forecasts
     start = min(reference for _, reference in completed)
     end = max(_to_date(run["target_date"]) for run, _ in completed)
 
@@ -221,14 +181,10 @@ def update_completed_predictions(ticker, now_utc=None, fetch=None):
 # HISTORY
 # ==========================================
 
+# True/False if the model got the direction right.
+# None if it didn't pick a direction (like the baseline) or there is no
+# actual price yet.
 def direction_correct(reference_price, predicted_price, actual_price):
-    """
-    Did the model predict the right direction (up vs. down/flat)?
-
-    Returns None when the model made no directional call (predicted the
-    reference price exactly, as the Baseline always does) or when the
-    actual price is not known yet.
-    """
     if actual_price is None or predicted_price == reference_price:
         return None
 
@@ -238,11 +194,8 @@ def direction_correct(reference_price, predicted_price, actual_price):
     return predicted_up == actual_up
 
 
+# Saved forecasts for a ticker, newest first, grouped by forecast run.
 def build_history(ticker):
-    """
-    Saved forecasts for a ticker, newest target date first, with each
-    model's prediction grouped under its forecast run.
-    """
     rows = database.get_prediction_history(ticker)
 
     runs = {}
@@ -291,8 +244,8 @@ def build_history(ticker):
     )
 
 
+# One row per model prediction (for the table and CSV).
 def history_rows(ticker):
-    """One flat row per model prediction, for tables and CSV export."""
     rows = []
 
     for run in build_history(ticker):
@@ -328,8 +281,8 @@ def history_csv(ticker):
 # METRICS
 # ==========================================
 
+# MAE, RMSE and directional accuracy for a list of completed rows.
 def _score(predictions):
-    """MAE, RMSE and directional accuracy for a list of completed rows."""
     if not predictions:
         return {
             "count": 0,
@@ -361,16 +314,10 @@ def _score(predictions):
     }
 
 
+# Accuracy of each model on completed forecasts.
+# "common" = only dates every model has (fair comparison).
+# "all" = every completed forecast, so models can cover different dates.
 def compute_metrics(ticker):
-    """
-    Accuracy of each model on forecasts whose actual price is known.
-
-    "common" scores every model on the same target dates only, the dates
-    for which every model has a completed forecast, so the comparison is
-    fair. "all" scores each model on every completed forecast it has,
-    which includes more data but may cover different dates per model
-    (for example, a model added later has fewer forecasts).
-    """
     completed = [
         row for row in history_rows(ticker)
         if row["actual_price"] is not None
@@ -401,7 +348,7 @@ def compute_metrics(ticker):
             "all": _score(rows)
         })
 
-    # Lowest error on the shared dates first.
+    # lowest error first
     models.sort(key=lambda m: (m["common"]["mae"] is None, m["common"]["mae"] or 0))
 
     return {

@@ -1,35 +1,14 @@
-"""
-Temporal Convolutional Network (TCN) for next-day price prediction.
-
-This is the project's third model beyond the course material, alongside
-the LSTM (price) and XGBoost-style boosting (direction).
-
-How it differs from the LSTM
-----------------------------
-* Architecture: instead of a recurrent layer that reads the sequence one
-  step at a time, a TCN slides learned filters over the whole window at
-  once. "Causal" padding means each output only sees past days, never
-  future ones, and "dilated" filters skip days (1, 2, 4, 8 apart) so four
-  small layers can still see the full 30-day window.
-* Target: the LSTM predicts the next closing *price* from five scaled
-  prices. Like the original Random Forest, a price-level model can
-  struggle when prices move outside the range it was trained on. The TCN
-  predicts the next daily *return* (percentage change) instead, which
-  stays in a similar range whatever the price level, and converts it
-  back into a price:
-
-      predicted_price = previous_close * (1 + predicted_return)
-
-* Evaluation: like every model in the project, it is compared with the
-  persistence baseline (tomorrow's price = today's price) on the same
-  test days.
-
-Receptive field
----------------
-With kernel size k and dilations d_1..d_n, the last output can see
-1 + (k - 1) * (d_1 + ... + d_n) past days. Here: 1 + 2 * (1+2+4+8) = 31,
-which covers the 30-day input window.
-"""
+# Temporal CNN (TCN) for next-day price prediction.
+# This is my beyond-the-course model (the LSTM and XGBoost were the others).
+#
+# It uses 1D convolutions over the last 30 daily returns. The convolutions
+# are causal (only look at past days) and dilated (skip 1, 2, 4, 8 days) so
+# 4 layers can see the whole 30 days: 1 + 2*(1+2+4+8) = 31 days.
+#
+# Unlike the LSTM it predicts the next day's return instead of the price,
+# then converts it back:
+#     predicted_price = previous_close * (1 + predicted_return)
+# This avoids the problem of prices going above the training range.
 
 import json
 import random
@@ -54,8 +33,7 @@ from market_data_utils import remove_incomplete_current_day
 MODEL_DIR = Path(__file__).resolve().parent / "saved_models"
 MODEL_DIR.mkdir(exist_ok=True)
 
-# Change this whenever the architecture or data preparation changes, so
-# saved models built the old way are retrained instead of reused.
+# bump this if the model changes so old saved models get retrained
 MODEL_CONFIG_VERSION = 1
 
 HISTORY_PERIOD = "5y"
@@ -78,18 +56,15 @@ SEED = 42
 # MODEL
 # ==========================================
 
+# How many past days the model can see.
 def receptive_field(kernel_size=None, dilations=None):
-    """How many past days the final output can see."""
     kernel_size = kernel_size or KERNEL_SIZE
     dilations = dilations or DILATIONS
     return 1 + (kernel_size - 1) * sum(dilations)
 
 
+# Dilated causal conv layers with residual connections, then a small dense layer.
 def build_temporal_cnn(lookback=LOOKBACK):
-    """
-    Stack of dilated causal convolution blocks with residual connections,
-    followed by a small dense head that outputs one scaled return.
-    """
     if receptive_field() < lookback:
         raise ValueError("The network cannot see the whole input window")
 
@@ -108,14 +83,13 @@ def build_temporal_cnn(lookback=LOOKBACK):
         )(x)
         x = Dropout(DROPOUT)(x)
 
-        # Residual connection: add the block's input back to its output.
-        # A 1x1 convolution matches the channel count the first time.
+        # residual connection (1x1 conv fixes the channel count on the first layer)
         if residual.shape[-1] != FILTERS:
             residual = Conv1D(FILTERS, 1)(residual)
 
         x = Add()([x, residual])
 
-    # Keep only the last time step: the summary of the whole window.
+    # only keep the last time step
     x = Cropping1D((lookback - 1, 0))(x)
     x = Flatten()(x)
     x = Dense(16, activation="relu")(x)
@@ -123,7 +97,7 @@ def build_temporal_cnn(lookback=LOOKBACK):
 
     model = Model(inputs, outputs, name="temporal_cnn")
 
-    # Huber loss is less sensitive to rare, very large daily moves than MSE.
+    # huber loss so a few huge days don't mess up training as much as MSE
     model.compile(optimizer=Adam(LEARNING_RATE), loss=Huber())
 
     return model
@@ -133,18 +107,13 @@ def build_temporal_cnn(lookback=LOOKBACK):
 # DATA PREPARATION
 # ==========================================
 
+# Daily % returns.
 def daily_returns(close):
-    """Daily percentage returns, indexed by the day each return ends."""
     return close.pct_change().dropna()
 
 
+# Make (window, next return) pairs. The input is always before the target.
 def make_windows(scaled_returns, lookback=LOOKBACK):
-    """
-    Turn a 1-D array of returns into model inputs and targets.
-
-    Sample j uses returns [j, j + lookback) to predict return j + lookback,
-    so every input is strictly earlier than its target.
-    """
     values = np.asarray(scaled_returns, dtype="float32")
 
     if len(values) <= lookback:
@@ -160,25 +129,22 @@ def make_windows(scaled_returns, lookback=LOOKBACK):
     return X, y
 
 
+# 70/10/20 split in time order.
 def split_points(sample_count):
-    """Chronological 70% / 10% / 20% split of the samples."""
     train_end = int(sample_count * TRAIN_FRACTION)
     val_end = int(sample_count * (TRAIN_FRACTION + VALIDATION_FRACTION))
 
     return train_end, val_end
 
 
+# Turn predicted returns back into prices.
 def returns_to_prices(previous_close, predicted_returns):
-    """Convert predicted returns back into closing prices."""
     return np.asarray(previous_close) * (1 + np.asarray(predicted_returns))
 
 
+# Build the scaled windows for training.
+# Mean/std only come from the training data so test data doesn't leak in.
 def prepare_data(close, lookback=LOOKBACK):
-    """
-    Build scaled windows and everything needed to turn predictions back
-    into prices. Scaling statistics come from the training period only,
-    so no information from the validation or test periods leaks in.
-    """
     close = close.dropna().astype(float)
 
     if len(close) < MIN_PRICES:
@@ -188,7 +154,7 @@ def prepare_data(close, lookback=LOOKBACK):
     sample_count = len(returns) - lookback
     train_end, val_end = split_points(sample_count)
 
-    # Training targets are returns[lookback : lookback + train_end].
+    # training targets are returns[lookback : lookback + train_end]
     training_returns = returns.iloc[:lookback + train_end]
     mean = float(training_returns.mean())
     std = float(training_returns.std())
@@ -245,8 +211,8 @@ def load_closes(ticker):
 # EVALUATION
 # ==========================================
 
+# MAE in dollars for each split, baseline MAE and direction accuracy.
 def evaluate(model, prepared):
-    """Dollar MAE per split, baseline MAE and directional accuracy."""
     scaled_predictions = model.predict(prepared["X"], verbose=0).flatten()
     predicted_returns = scaled_predictions * prepared["std"] + prepared["mean"]
 
@@ -324,14 +290,10 @@ def _paths(ticker):
     )
 
 
+# Predict tomorrow's closing price.
+# The model is saved for each ticker and only retrained when there is a
+# new trading day. Tests can pass in closes so nothing is downloaded.
 def predict_temporal_cnn(ticker, force_retrain=False, closes=None):
-    """
-    Predict the next trading day's closing price.
-
-    A trained model is saved per ticker and reused until a new trading
-    day's data arrives (or the configuration version changes).
-    `closes` lets tests pass prices instead of downloading them.
-    """
     ticker = ticker.upper().strip()
 
     if not ticker or not ticker.replace(".", "").replace("-", "").isalnum():
@@ -373,7 +335,7 @@ def predict_temporal_cnn(ticker, force_retrain=False, closes=None):
         with open(meta_path, "w") as file:
             json.dump(meta, file, indent=2)
 
-    # Scale the latest window with the statistics the model was trained on.
+    # scale using the same mean/std as training
     latest_returns = prepared["latest_window"] * prepared["std"] + prepared["mean"]
     latest_window = (latest_returns - meta["mean"]) / meta["std"]
 

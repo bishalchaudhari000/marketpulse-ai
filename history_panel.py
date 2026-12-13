@@ -1,19 +1,14 @@
-"""
-Prediction History & Tracking panel for the Streamlit dashboard
-(GitHub issue #7, part 2).
-
-Shows every saved next-day forecast for a ticker, fills in what actually
-happened once the target trading day has closed, and compares the models
-on real out-of-sample results: MAE, RMSE and directional accuracy.
-
-The data comes from the backend endpoints added in part 1:
-    /history/{ticker}          saved forecasts (and fills in actual prices)
-    /history/{ticker}/metrics  accuracy per model
-    /history/{ticker}/export   CSV download
-
-The helper functions at the top only reshape data, with no Streamlit
-calls, so they can be tested without running the dashboard.
-"""
+# Prediction History tab on the dashboard (issue #7).
+#
+# Shows saved next-day forecasts next to the actual prices and compares the
+# models (MAE, RMSE, directional accuracy).
+#
+# Uses the backend endpoints:
+#     /history/{ticker}          saved forecasts
+#     /history/{ticker}/metrics  accuracy per model
+#     /history/{ticker}/export   CSV download
+#
+# The helper functions at the top don't use Streamlit so we can test them.
 
 import altair as alt
 import pandas as pd
@@ -29,7 +24,7 @@ GREEN = "#22C55E"
 RED = "#EF4444"
 GOLD = "#D4B76A"
 
-# Same colors the dashboard uses for each model elsewhere.
+# same colors as the rest of the dashboard
 MODEL_COLORS = {
     "Actual": WHITE,
     "Linear Regression": GREEN,
@@ -52,8 +47,8 @@ SCOPES = {
 # DATA HELPERS (no Streamlit calls)
 # ==========================================
 
+# One row per model prediction, newest target date first.
 def flatten_history(history):
-    """One row per model prediction, newest target date first."""
     rows = []
 
     for run in history:
@@ -81,8 +76,8 @@ def flatten_history(history):
     return pd.DataFrame(rows, columns=columns)
 
 
+# Numbers for the summary cards.
 def summarize_history(history):
-    """Counts for the summary cards."""
     complete = sum(1 for run in history if run["status"] == "complete")
 
     return {
@@ -92,11 +87,8 @@ def summarize_history(history):
     }
 
 
+# Accuracy table for "common" (same dates for all models) or "all".
 def metrics_table(metrics, scope="common"):
-    """
-    Accuracy table for one scope: "common" (same target dates for every
-    model) or "all" (every completed forecast of each model).
-    """
     rows = []
 
     for model in metrics.get("models", []):
@@ -116,17 +108,14 @@ def metrics_table(metrics, scope="common"):
         "Forecasts", "Direction Calls"
     ])
 
-    # Lowest error first; models without a score go last.
+    # lowest error first, models with no score at the end
     return table.sort_values(
         "MAE ($)", na_position="last", kind="stable"
     ).reset_index(drop=True)
 
 
+# Model with the lowest MAE and whether it beat the baseline. None if nothing is scored yet.
 def best_model(table):
-    """
-    The model with the lowest MAE, and whether it beat the Baseline
-    (yesterday's price). Returns None when nothing has been scored.
-    """
     scored = table.dropna(subset=["MAE ($)"])
     scored = scored[scored["Forecasts"] > 0]
 
@@ -148,12 +137,8 @@ def best_model(table):
     }
 
 
+# Data for the actual vs predicted chart (one line per model plus Actual).
 def actual_vs_predicted(rows):
-    """
-    Long-format data for the actual-vs-predicted chart: one "Actual"
-    line plus one line per model, by target date. Pending forecasts
-    contribute predictions only.
-    """
     if rows.empty:
         return pd.DataFrame(columns=["Target Date", "Series", "Price"])
 
@@ -177,15 +162,15 @@ def actual_vs_predicted(rows):
     return chart.sort_values(["Target Date", "Series"]).reset_index(drop=True)
 
 
+# Only completed predictions (for the error chart).
 def error_rows(rows):
-    """Completed predictions only, for the error chart."""
     completed = rows.dropna(subset=["Error"]).copy()
     completed["Target Date"] = pd.to_datetime(completed["Target Date"])
     return completed
 
 
+# Color for each line, new models get the extra colors.
 def series_colors(names):
-    """A consistent color for every series, including new models."""
     colors = []
     extra = iter(EXTRA_COLORS * 3)
 
@@ -249,7 +234,7 @@ def _price_chart(data):
     lines = base.mark_line(strokeWidth=2)
     points = base.mark_point(size=70, filled=True)
 
-    # The actual price is drawn thicker and on top so it stands out.
+    # make the actual price line thicker so it stands out
     actual_only = base.transform_filter(alt.datum.Series == "Actual")
     actual_line = actual_only.mark_line(strokeWidth=4)
     actual_points = actual_only.mark_point(
@@ -259,7 +244,7 @@ def _price_chart(data):
     return _style(
         (lines + points + actual_line + actual_points)
         .properties(height=380)
-        # Drag to pan, Shift + scroll to zoom; plain scrolling scrolls the page.
+        # drag to move, shift + scroll to zoom (normal scroll just scrolls the page)
         .add_params(alt.selection_interval(
             bind="scales",
             zoom="wheel![event.shiftKey]"
@@ -331,11 +316,11 @@ def _metric_chart(table, column, title):
 # LOADING DATA
 # ==========================================
 
+# Get the history (this also fills in actual prices) and the metrics.
 def _load(ticker, api_get):
-    """Fetch history (which fills in actual prices) and then metrics."""
     history = api_get(f"/history/{ticker}", timeout=60)
 
-    # History already filled in the actual prices, so skip a second update.
+    # prices were already updated above, no need to do it twice
     metrics = api_get(f"/history/{ticker}/metrics?refresh=false", timeout=30)
 
     return {"history": history, "metrics": metrics}
@@ -387,7 +372,7 @@ def _render_summary(history, best):
     if best is None:
         return
 
-    # Model names are long, so this is a full-width line, not a card.
+    # model names are long so this goes on its own line instead of a card
     message = (
         f"**Most accurate so far: {best['model']}** "
         f"(average error ${best['mae']:,.2f})"
@@ -524,7 +509,7 @@ def _render_table(rows, ticker, api_url):
             lambda v: "" if pd.isna(v) else f"${v:,.2f}"
         )
 
-    # Forecasts saved before reference dates were stored have none.
+    # older forecasts don't have a reference date
     display["Reference Date"] = display["Reference Date"].fillna("")
 
     display["Direction Correct"] = display["Direction Correct"].map(
@@ -550,8 +535,7 @@ def _render_table(rows, ticker, api_url):
 def _render_history_content(ticker, api_get, api_url, in_tab=False):
     ticker = str(ticker).upper()
 
-    # Inside its own dashboard tab the section needs no divider or
-    # show/hide toggle.
+    # no divider or toggle needed when it's in its own tab
     if not in_tab:
         st.divider()
 

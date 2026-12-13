@@ -1,4 +1,4 @@
-"""API tests for the prediction history endpoints (issue #7)."""
+# API tests for the prediction history endpoints (issue #7).
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,9 +12,9 @@ from conftest import fake_closes, make_forecast
 client = TestClient(main.app)
 
 
+# Never call Yahoo Finance from these tests.
 @pytest.fixture(autouse=True)
 def no_market_data(monkeypatch):
-    """Never call Yahoo Finance from these tests."""
     monkeypatch.setattr(
         prediction_history,
         "fetch_adjusted_closes",
