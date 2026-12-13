@@ -1,8 +1,5 @@
-# Runs the automated tests on GitHub (issue #8).
-#
-# Every push to any branch runs the tests, so a pull request shows a
-# green check or a red X next to its latest commit. A failing test makes
-# the run fail. It can also be started by hand from the Actions tab.
+# Runs the tests on every push (issue #8).
+# Pull requests show a check or an X depending on if the tests pass.
 
 name: Tests
 
@@ -13,7 +10,7 @@ on:
 permissions:
   contents: read
 
-# If a newer commit is pushed to the same branch, stop the older run.
+# cancel the old run if a new commit gets pushed
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -31,7 +28,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          # Same Python version the project's .venv uses.
+          # same version as our .venv
           python-version: "3.13"
           cache: pip
 
@@ -41,6 +38,5 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run tests
-        # The tests use a temporary database and fake market data,
-        # so they never need the internet or real predictions.db.
+        # tests use a temp database and fake prices, no internet needed
         run: python -m pytest -v

@@ -1,12 +1,12 @@
-"""Tests for the weighted trading signal (signals.py)."""
+# Tests for the weighted trading signal (signals.py).
 
 import pytest
 
 from signals import SIGNAL_MODELS, calculate_signal
 
 
+# Build model results: name=(predicted_price, directional_accuracy).
 def forecasts(**models):
-    """Build model results: name=(predicted_price, directional_accuracy)."""
     names = {
         "lr": "Linear Regression",
         "rf": "Random Forest",
@@ -56,7 +56,7 @@ def test_unreliable_when_no_model_beats_coin_flip():
 
 
 def test_plain_random_forest_does_not_vote():
-    # The plain Random Forest flat-lines and would push SELL on its own.
+    # plain RF flat-lines and would always push SELL
     result = calculate_signal(
         forecasts(lr=(101, 52), rf=(80, 70), opt=(100, 50), lstm=(100, 50)), 100
     )

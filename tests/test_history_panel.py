@@ -1,4 +1,4 @@
-"""Tests for the dashboard's prediction history panel data helpers."""
+# Tests for the dashboard's prediction history panel data helpers.
 
 import pandas as pd
 import pytest
@@ -6,8 +6,8 @@ import pytest
 import history_panel as hp
 
 
+# A forecast run shaped like the /history/{ticker} response.
 def run(target, reference_price, predictions, actual=None, status=None):
-    """A forecast run shaped like the /history/{ticker} response."""
     return {
         "run_id": 1,
         "ticker": "AAPL",
@@ -170,7 +170,7 @@ def test_actual_vs_predicted_has_one_actual_per_completed_date():
     assert len(actual) == 1
     assert actual.iloc[0]["Price"] == 101.0
     assert actual.iloc[0]["Target Date"] == pd.Timestamp("2026-12-10")
-    # Predictions for both dates, including the pending one.
+    # both dates, including the pending one
     assert len(chart[chart["Series"] == "LSTM"]) == 2
 
 
